@@ -1,0 +1,159 @@
+import json
+
+import httpx
+import openai
+import pytest
+
+from jejak.integrations.openai import instrument
+
+
+def completion(content=None, tool_calls=None, model="model-x-2026", prompt=12, completion_tokens=5):
+    message = {"role": "assistant", "content": content}
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    return {
+        "id": "chatcmpl-1",
+        "object": "chat.completion",
+        "created": 0,
+        "model": model,
+        "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if tool_calls else "stop"}],
+        "usage": {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + 5},
+    }
+
+
+def sse(chunks):
+    body = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+    return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+
+def chunk(delta=None, finish=None, usage=None):
+    c = {"id": "c", "object": "chat.completion.chunk", "created": 0, "model": "model-x", "choices": []}
+    if delta is not None or finish is not None:
+        c["choices"] = [{"index": 0, "delta": delta or {}, "finish_reason": finish}]
+    if usage:
+        c["usage"] = usage
+    return c
+
+
+STREAM = [
+    chunk({"role": "assistant", "content": ""}),
+    chunk({"content": "Hel"}),
+    chunk({"content": "lo"}),
+    chunk(finish="stop"),
+    chunk(usage={"prompt_tokens": 7, "completion_tokens": 2, "total_tokens": 9}),
+]
+
+
+def make_client(handler, cls=openai.OpenAI):
+    if cls is openai.OpenAI:
+        http = httpx.Client(transport=httpx.MockTransport(handler))
+    else:
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return cls(api_key="sk-test", base_url="http://llm.test/v1", http_client=http, max_retries=0)
+
+
+MESSAGES = [{"role": "user", "content": "hi"}]
+
+
+def test_records_a_completion(tracer, memory):
+    client = instrument(make_client(lambda req: httpx.Response(200, json=completion("Hello!"))), tracer)
+    with tracer.trace("run"):
+        reply = client.chat.completions.create(model="model-x", messages=MESSAGES, temperature=0.2)
+    assert reply.choices[0].message.content == "Hello!"
+    llm = memory.spans[0]
+    assert llm.kind == "llm" and llm.name == "chat"
+    assert llm.model == "model-x-2026"
+    assert llm.input == MESSAGES
+    assert llm.output == "Hello!"
+    assert llm.attributes == {"temperature": 0.2, "finish_reason": "stop"}
+    assert (llm.usage.input_tokens, llm.usage.output_tokens) == (12, 5)
+    assert llm.parent_id == memory.spans[1].span_id
+
+
+def test_records_tool_calls(tracer, memory):
+    calls = [{"id": "call_1", "type": "function", "function": {"name": "lookup_order", "arguments": '{"id":"A-1"}'}}]
+    client = instrument(make_client(lambda req: httpx.Response(200, json=completion(tool_calls=calls))), tracer)
+    tools = [{"type": "function", "function": {"name": "lookup_order", "parameters": {"type": "object"}}}]
+    client.chat.completions.create(model="model-x", messages=MESSAGES, tools=tools)
+    llm = memory.spans[0]
+    assert llm.output == {"tool_calls": [{"name": "lookup_order", "arguments": '{"id":"A-1"}'}]}
+    assert llm.attributes["tools"] == ["lookup_order"]
+    assert llm.attributes["finish_reason"] == "tool_calls"
+
+
+def test_failed_calls_are_errors(tracer, memory):
+    client = instrument(make_client(lambda req: httpx.Response(500, json={"error": {"message": "overloaded"}})), tracer)
+    with pytest.raises(openai.InternalServerError):
+        client.chat.completions.create(model="model-x", messages=MESSAGES)
+    llm = memory.spans[0]
+    assert llm.status == "error"
+    assert llm.error["type"] == "InternalServerError"
+
+
+def test_api_key_never_lands_in_the_trace(tracer, memory):
+    client = instrument(make_client(lambda req: httpx.Response(200, json=completion("ok"))), tracer)
+    client.chat.completions.create(model="model-x", messages=MESSAGES)
+    assert "sk-test" not in json.dumps(memory.spans[0].to_dict())
+
+
+def test_streams_are_reassembled(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    assert memory.spans == []  # still open while the caller reads
+    text = "".join(c.choices[0].delta.content or "" for c in stream if c.choices)
+    assert text == "Hello"
+    llm = memory.spans[0]
+    assert llm.output == "Hello"
+    assert llm.attributes["stream"] is True
+    assert (llm.usage.input_tokens, llm.usage.output_tokens) == (7, 2)
+
+
+def test_stream_closed_early_still_finishes(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    for i, _ in enumerate(stream):
+        if i == 1:
+            break
+    stream.close()
+    assert len(memory.spans) == 1
+    assert memory.spans[0].status == "ok"
+    assert memory.spans[0].output == "Hel"
+
+
+REFUND_START = {"name": "refund", "arguments": ""}
+
+
+def test_streamed_tool_calls(tracer, memory):
+    chunks = [
+        chunk({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": REFUND_START}]}),
+        chunk({"tool_calls": [{"index": 0, "function": {"arguments": '{"amount":'}}]}),
+        chunk({"tool_calls": [{"index": 0, "function": {"arguments": " 10}"}}]}),
+        chunk(finish="tool_calls"),
+    ]
+    client = instrument(make_client(lambda req: sse(chunks)), tracer)
+    list(client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True))
+    assert memory.spans[0].output == {"tool_calls": [{"name": "refund", "arguments": '{"amount": 10}'}]}
+
+
+async def test_async_client(tracer, memory):
+    client = instrument(
+        make_client(lambda req: httpx.Response(200, json=completion("async hi")), openai.AsyncOpenAI), tracer
+    )
+    reply = await client.chat.completions.create(model="model-x", messages=MESSAGES)
+    assert reply.choices[0].message.content == "async hi"
+    assert memory.spans[0].output == "async hi"
+
+
+async def test_async_stream(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM), openai.AsyncOpenAI), tracer)
+    stream = await client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    parts = [c.choices[0].delta.content async for c in stream if c.choices]
+    assert "".join(p or "" for p in parts) == "Hello"
+    assert memory.spans[0].output == "Hello"
+
+
+def test_instrumenting_twice_records_once(tracer, memory):
+    client = make_client(lambda req: httpx.Response(200, json=completion("x")))
+    instrument(instrument(client, tracer), tracer)
+    client.chat.completions.create(model="model-x", messages=MESSAGES)
+    assert len(memory.spans) == 1
