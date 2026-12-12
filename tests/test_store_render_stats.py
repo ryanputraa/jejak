@@ -1,0 +1,154 @@
+import json
+
+from jejak.model import Span, Usage
+from jejak.render import fmt_cost, fmt_duration, render_list, render_trace
+from jejak.stats import compute, percentile
+from jejak.stats import render as render_stats
+from jejak.store import build_traces, find_trace, load_spans
+
+
+def span(name, sid, parent=None, trace="t1", start=0.0, end=1.0, kind="custom", **kw):
+    return Span(trace_id=trace, span_id=sid, parent_id=parent, name=name, kind=kind, start=start, end=end, **kw)
+
+
+def sample():
+    return [
+        span("plan", "b", "a", start=0.1, end=0.5, kind="llm", model="m", usage=Usage(100, 20), cost=0.002),
+        span("search", "c", "a", start=0.6, end=0.9, kind="tool"),
+        span("detail", "d", "c", start=0.65, end=0.7),
+        span("answer", "e", "a", start=1.0, end=2.0, kind="llm", model="m", usage=Usage(300, 50), cost=0.004),
+        span("run", "a", None, start=0.0, end=2.0, kind="agent"),
+    ]
+
+
+def test_build_traces_makes_a_tree():
+    (trace,) = build_traces(sample())
+    assert trace.root.name == "run"
+    assert [(s.name, d) for s, d in trace.walk()] == [
+        ("run", 0),
+        ("plan", 1),
+        ("search", 1),
+        ("detail", 2),
+        ("answer", 1),
+    ]
+    assert trace.usage.total == 470
+    assert trace.cost == 0.006
+    assert trace.count("llm") == 2
+    assert trace.ok
+    summary = trace.summary()
+    assert summary["tool_calls"] == 1 and summary["spans"] == 5 and summary["duration"] == 2.0
+
+
+def test_unfinished_trace_uses_earliest_span_as_root():
+    spans = [span("late", "x", "missing", start=5), span("early", "y", "missing", start=1)]
+    (trace,) = build_traces(spans)
+    assert trace.root.name == "early"
+    assert [s.name for s, _ in trace.walk()] == ["early", "late"]
+
+
+def test_newest_trace_comes_first_and_can_be_found():
+    traces = build_traces([span("old", "a", trace="t-old", start=1), span("new", "b", trace="t-new", start=9)])
+    assert [t.root.name for t in traces] == ["new", "old"]
+    assert find_trace(traces, "last").root.name == "new"
+    assert find_trace(traces, "2").root.name == "old"
+    assert find_trace(traces, "t-o").root.name == "old"
+    assert find_trace(traces, "t-") is None  # ambiguous
+    assert find_trace(traces, "9") is None
+    assert find_trace([], "last") is None
+
+
+def test_load_skips_broken_lines(tmp_path):
+    path = tmp_path / "t.jsonl"
+    good = json.dumps(span("ok", "a").to_dict())
+    path.write_text(f'{good}\n\nnot json\n{{"no": "ids"}}\n{good[:20]}')
+    assert [s.name for s in load_spans(path)] == ["ok"]
+    assert load_spans(tmp_path / "missing.jsonl") == []
+
+
+def test_round_trip_through_dict():
+    s = span(
+        "x",
+        "a",
+        kind="llm",
+        model="m",
+        usage=Usage(1, 2),
+        cost=0.5,
+        error={"type": "E", "message": "m"},
+        status="error",
+        input={"q": 1},
+        output="y",
+        attributes={"k": "v"},
+    )
+    assert Span.from_dict(json.loads(json.dumps(s.to_dict()))) == s
+
+
+def test_render_trace_draws_the_tree():
+    (trace,) = build_traces(sample())
+    lines = render_trace(trace).splitlines()
+    assert lines[0].split("  ")[2:] == ["2.00s", "5 spans", "470 tok", "$0.0060"]
+    assert lines[1] == "✓ run  agent  2.00s"
+    assert lines[2].startswith("├─ ✓ plan  llm m  400ms  in 100 / out 20  $0.0020")
+    assert lines[3].startswith("├─ ✓ search  tool  300ms")
+    assert lines[4].startswith("│  └─ ✓ detail  50ms")
+    assert lines[5].startswith("└─ ✓ answer  llm m  1.00s")
+
+
+def test_render_trace_with_io_and_errors():
+    spans = [
+        span("run", "a", input={"q": "hi"}, output="done"),
+        span("tool", "b", "a", kind="tool", status="error", error={"type": "TimeoutError", "message": "slow"}),
+    ]
+    text = render_trace(build_traces(spans)[0], show_io=True)
+    assert 'in:  {"q": "hi"}' in text
+    assert "out: done" in text
+    assert "└─ ✗ tool  tool  1.00s  TimeoutError: slow" in text
+
+
+def test_render_list_marks_failures():
+    spans = sample() + [span("bad", "z", trace="t2", start=5, status="error", error={"type": "KeyError"})]
+    text = render_list(build_traces(spans))
+    assert text.splitlines()[0].split() == ["#", "when", "name", "time", "llm", "tools", "tokens", "cost"]
+    assert "✗ KeyError" in text.splitlines()[1]
+    assert render_list([]) == "No traces yet."
+
+
+def test_formatting_helpers():
+    assert fmt_duration(0.0123) == "12ms"
+    assert fmt_duration(12.345) == "12.35s"
+    assert fmt_duration(125) == "2m05s"
+    assert fmt_cost(None) == "" and fmt_cost(0) == "$0" and fmt_cost(0.0012) == "$0.0012" and fmt_cost(1.5) == "$1.50"
+
+
+def test_percentile_is_nearest_rank():
+    assert percentile([], 50) == 0
+    assert percentile([5], 95) == 5
+    values = list(range(1, 101))
+    assert percentile(values, 50) == 50
+    assert percentile(values, 95) == 95
+    assert percentile([1, 2, 3, 4], 50) == 2
+
+
+def test_stats_group_by_model_and_tool():
+    spans = sample() + [
+        span("run2", "r", trace="t2", start=10, end=11, kind="agent"),
+        span(
+            "search",
+            "s",
+            "r",
+            trace="t2",
+            start=10,
+            end=10.5,
+            kind="tool",
+            status="error",
+            error={"type": "E", "message": "x"},
+        ),
+    ]
+    stats = compute(build_traces(spans))
+    assert stats.traces == 2 and stats.failed_traces == 1
+    assert stats.models["m"].calls == 2 and stats.models["m"].input_tokens == 400
+    assert stats.tools["search"].calls == 2 and stats.tools["search"].errors == 1
+    assert round(stats.total_cost, 6) == 0.006
+    text = render_stats(stats)
+    assert text.startswith("2 traces, 1 with errors, $0.0060 total")
+    assert "1 (50%)" in text
+    assert render_stats(compute([])) == "No traces yet."
