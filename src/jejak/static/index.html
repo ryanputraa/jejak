@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>jejak</title>
+<style>
+  :root {
+    --bg: #fff; --panel: #f6f8fa; --text: #1f2328; --muted: #656d76; --border: #d0d7de; --sel: #ddf4ff;
+    --agent: #8250df; --llm: #0969da; --tool: #1a7f37; --retrieval: #bf8700; --chain: #6e7781; --custom: #6e7781;
+    --bad: #cf222e; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8d96a0; --border: #30363d; --sel: #1f3a5f;
+      --agent: #a371f7; --llm: #4493f8; --tool: #3fb950; --retrieval: #d29922; --bad: #f85149; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg);
+    display: grid; grid-template-columns: 340px 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 1rem; margin: 0; }
+  header .totals { color: var(--muted); font-size: .85rem; margin-left: auto; }
+  input[type=search] { font: inherit; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+  aside { border-right: 1px solid var(--border); overflow: auto; }
+  aside .item { padding: .55rem 1rem; border-bottom: 1px solid var(--border); cursor: pointer; }
+  aside .item:hover { background: var(--panel); }
+  aside .item.selected { background: var(--sel); }
+  .item .name { font-weight: 600; display: flex; gap: .4rem; align-items: center; }
+  .item .meta { color: var(--muted); font-size: .8rem; }
+  .err { color: var(--bad); }
+  main { overflow: auto; display: grid; grid-template-rows: auto 1fr; }
+  .empty { color: var(--muted); padding: 2rem; }
+  .waterfall { padding: .5rem 1rem; }
+  .row { display: grid; grid-template-columns: minmax(220px, 34%) 1fr 70px; gap: .5rem; align-items: center; padding: 2px 0; cursor: pointer; border-radius: 4px; }
+  .row:hover { background: var(--panel); }
+  .row.selected { background: var(--sel); }
+  .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; }
+  .kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .03em; font-weight: 600; margin-right: .3rem; }
+  .track { position: relative; height: 14px; }
+  .bar { position: absolute; top: 0; height: 14px; border-radius: 3px; min-width: 2px; opacity: .85; }
+  .bar.error { outline: 2px solid var(--bad); }
+  .dur { font-family: var(--mono); font-size: .75rem; color: var(--muted); text-align: right; }
+  .detail { border-top: 1px solid var(--border); padding: 1rem; background: var(--panel); }
+  .detail h2 { margin: 0 0 .5rem; font-size: 1rem; }
+  .detail dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; margin: 0 0 .75rem; font-size: .85rem; }
+  .detail dt { color: var(--muted); }
+  .detail pre { font-family: var(--mono); font-size: .8rem; white-space: pre-wrap; word-break: break-word; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: .6rem; max-height: 320px; overflow: auto; margin: .25rem 0 .75rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>jejak</h1>
+  <input type="search" id="q" placeholder="Filter by name or id">
+  <label><input type="checkbox" id="errors"> Errors only</label>
+  <span class="totals" id="totals"></span>
+</header>
+<aside id="list"></aside>
+<main>
+  <div class="waterfall" id="waterfall"><p class="empty">Pick a trace on the left.</p></div>
+  <div class="detail" id="detail" hidden></div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  for (const c of children) node.append(c);
+  return node;
+};
+const fmtDur = (s) => s < 1 ? `${Math.round(s * 1000)}ms` : s < 60 ? `${s.toFixed(2)}s` : `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, "0")}s`;
+const fmtCost = (c) => c == null ? "" : c < 0.01 ? `$${c.toFixed(4)}` : `$${c.toFixed(2)}`;
+const fmtTime = (t) => new Date(t * 1000).toLocaleString();
+const pretty = (v) => typeof v === "string" ? v : JSON.stringify(v, null, 2);
+
+let selectedTrace = null;
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+async function loadList() {
+  const params = new URLSearchParams();
+  if ($("q").value) params.set("q", $("q").value);
+  if ($("errors").checked) params.set("errors", "1");
+  const [traces, stats] = await Promise.all([getJSON(`/api/traces?${params}`), getJSON("/api/stats")]);
+  $("totals").textContent = `${stats.traces} traces · ${stats.failed_traces} failed` +
+    (stats.total_cost != null ? ` · ${fmtCost(stats.total_cost)}` : "") + ` · p50 ${fmtDur(stats.p50)}`;
+  const list = $("list");
+  list.replaceChildren();
+  if (!traces.length) list.append(el("p", { className: "empty", textContent: "No traces yet." }));
+  for (const t of traces) {
+    const tokens = t.input_tokens + t.output_tokens;
+    const item = el("div", { className: "item" + (t.trace_id === selectedTrace ? " selected" : "") },
+      el("div", { className: "name" }, t.ok ? "" : el("span", { className: "err", textContent: "✗" }), t.name),
+      el("div", { className: "meta", textContent: [fmtTime(t.start), fmtDur(t.duration), `${t.llm_calls} llm`, `${t.tool_calls} tools`,
+        tokens ? `${tokens.toLocaleString()} tok` : "", fmtCost(t.cost)].filter(Boolean).join(" · ") }));
+    item.onclick = () => { selectedTrace = t.trace_id; showTrace(t.trace_id); loadList(); };
+    list.append(item);
+  }
+}
+
+async function showTrace(id) {
+  const { summary, spans } = await getJSON(`/api/traces/${encodeURIComponent(id)}`);
+  const start = summary.start, total = Math.max(summary.duration, 1e-6);
+  const wf = $("waterfall");
+  wf.replaceChildren(el("p", { className: "meta", textContent:
+    `${summary.name} · ${fmtTime(start)} · ${fmtDur(summary.duration)} · ${summary.spans} spans` +
+    (summary.cost != null ? ` · ${fmtCost(summary.cost)}` : "") }));
+  const rows = [];
+  spans.forEach((s) => {
+    const dur = s.end == null ? 0 : s.end - s.start;
+    const bar = el("div", { className: "bar" + (s.status === "error" ? " error" : "") });
+    bar.style.left = `${((s.start - start) / total) * 100}%`;
+    bar.style.width = `${Math.max((dur / total) * 100, 0.2)}%`;
+    bar.style.background = `var(--${s.kind}, var(--custom))`;
+    const label = el("div", { className: "label", title: s.name },
+      el("span", { className: "kind", textContent: s.kind }), (s.status === "error" ? "✗ " : "") + s.name);
+    label.style.paddingLeft = `${s.depth * 14}px`;
+    const row = el("div", { className: "row" }, label, el("div", { className: "track" }, bar), el("div", { className: "dur", textContent: fmtDur(dur) }));
+    row.onclick = () => { rows.forEach((r) => r.classList.remove("selected")); row.classList.add("selected"); showSpan(s); };
+    rows.push(row);
+    wf.append(row);
+  });
+  if (rows.length) rows[0].click();
+}
+
+function showSpan(s) {
+  const d = $("detail");
+  d.hidden = false;
+  const facts = [["kind", s.kind], ["status", s.status], ["started", fmtTime(s.start)], ["duration", s.end == null ? "still open" : fmtDur(s.end - s.start)]];
+  if (s.model) facts.push(["model", s.model]);
+  if (s.usage) facts.push(["tokens", `in ${s.usage.input_tokens.toLocaleString()} / out ${s.usage.output_tokens.toLocaleString()}`]);
+  if (s.cost != null) facts.push(["cost", fmtCost(s.cost)]);
+  facts.push(["span id", s.span_id]);
+  const dl = el("dl");
+  for (const [k, v] of facts) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  d.replaceChildren(el("h2", { textContent: s.name }), dl);
+  if (s.error) d.append(el("strong", { className: "err", textContent: "Error" }), el("pre", { className: "err", textContent: `${s.error.type}: ${s.error.message}` }));
+  for (const [title, value] of [["Input", s.input], ["Output", s.output], ["Attributes", s.attributes]]) {
+    if (value == null || (typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length)) continue;
+    d.append(el("strong", { textContent: title }), el("pre", { textContent: pretty(value) }));
+  }
+}
+
+$("q").oninput = () => loadList();
+$("errors").onchange = () => loadList();
+loadList();
+setInterval(loadList, 5000);
+</script>
+</body>
+</html>
