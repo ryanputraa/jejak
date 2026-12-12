@@ -1,0 +1,11 @@
+# USD per million tokens. jejak ships no prices: copy the current numbers from your
+# provider's pricing page. Lookups match the longest prefix, so "my-model" also
+# prices "my-model-2026-01-01".
+
+[models.demo-large]
+input = 2.50
+output = 10.00
+
+[models.demo-small]
+input = 0.15
+output = 0.60
