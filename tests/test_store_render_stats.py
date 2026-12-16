@@ -152,3 +152,64 @@ def test_stats_group_by_model_and_tool():
     assert text.startswith("2 traces, 1 with errors, $0.0060 total")
     assert "1 (50%)" in text
     assert render_stats(compute([])) == "No traces yet."
+
+
+def test_load_survives_wrong_shapes_and_bad_bytes(tmp_path):
+    # Regression: a non-dict "usage" raised AttributeError, and a cut multi-byte character
+    # raised UnicodeDecodeError; either one made the whole file unreadable.
+    path = tmp_path / "t.jsonl"
+    good = json.dumps(span("ok", "a").to_dict()).encode()
+    odd = json.dumps({"trace_id": "t2", "span_id": "z", "usage": 5, "error": "boom", "attributes": [1], "cost": "x"})
+    path.write_bytes(good + b"\n" + odd.encode() + b"\n[1, 2]\n" + '{"name": "café'.encode()[:-1])
+    spans = load_spans(path)
+    assert [s.name for s in spans] == ["ok", "?"]
+    odd_span = spans[1]
+    assert odd_span.usage is None and odd_span.cost is None and odd_span.attributes == {}
+    assert odd_span.error == {"type": "Error", "message": "boom"}
+
+
+def test_duplicate_spans_count_once():
+    spans = sample()
+    [trace] = build_traces(spans + [spans[0]])
+    assert len(trace.spans) == 5
+    assert [s.name for s, _ in trace.walk()] == ["run", "plan", "search", "detail", "answer"]
+
+
+def test_spans_in_a_parent_loop_still_show():
+    # Regression: spans whose parents point at each other were never reached from the root.
+    spans = [span("run", "a"), span("x", "b", "c", start=0.2), span("y", "c", "b", start=0.3), span("me", "d", "d")]
+    [trace] = build_traces(spans)
+    assert sorted(s.name for s, _ in trace.walk()) == ["me", "run", "x", "y"]
+
+
+def test_jsonl_writes_whole_lines_and_closes_cut_ones(tmp_path):
+    from jejak import JsonlExporter
+
+    path = tmp_path / "t.jsonl"
+    path.write_text(json.dumps(span("old", "a").to_dict())[:30])  # a crash mid-line
+    exporter = JsonlExporter(path)
+    exporter.export(span("new", "b"))
+    exporter.export(span("newer", "c"))
+    assert [s.name for s in load_spans(path)] == ["new", "newer"]
+    assert path.read_text().endswith("}\n")
+
+
+def test_jsonl_lines_from_many_threads_stay_whole(tmp_path):
+    import threading
+
+    from jejak import JsonlExporter
+
+    path = tmp_path / "t.jsonl"
+    big = "x" * 20_000  # bigger than one write buffer
+    exporters = [JsonlExporter(path), JsonlExporter(path)]
+
+    def write(n):
+        for i in range(25):
+            exporters[n % 2].export(span("s", f"{n}-{i}", output=big))
+
+    threads = [threading.Thread(target=write, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(load_spans(path)) == 200

@@ -75,23 +75,33 @@ class Span:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Span:
+        """Reads a span back from :meth:`to_dict` output, tolerating fields of the wrong shape."""
         usage = data.get("usage")
+        error = data.get("error")
+        if error is not None and not isinstance(error, dict):
+            error = {"type": "Error", "message": str(error)}
+        attributes = data.get("attributes")
+        cost = data.get("cost")
         return cls(
             trace_id=str(data["trace_id"]),
             span_id=str(data["span_id"]),
-            parent_id=data.get("parent_id"),
+            parent_id=None if data.get("parent_id") is None else str(data["parent_id"]),
             name=str(data.get("name", "?")),
             kind=str(data.get("kind", "custom")),
             start=float(data.get("start", 0.0)),
             end=None if data.get("end") is None else float(data["end"]),
             status=str(data.get("status", "ok")),
-            error=data.get("error"),
-            attributes=data.get("attributes") or {},
+            error=error,
+            attributes=attributes if isinstance(attributes, dict) else {},
             input=data.get("input"),
             output=data.get("output"),
-            model=data.get("model"),
-            usage=Usage(int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))) if usage else None,
-            cost=data.get("cost"),
+            model=None if data.get("model") is None else str(data["model"]),
+            usage=(
+                Usage(int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0))
+                if isinstance(usage, dict)
+                else None
+            ),
+            cost=float(cost) if isinstance(cost, int | float) and not isinstance(cost, bool) else None,
         )
 
 
