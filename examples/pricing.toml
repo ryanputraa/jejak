@@ -1,6 +1,7 @@
 # USD per million tokens. jejak ships no prices: copy the current numbers from your
-# provider's pricing page. Lookups match the longest prefix, so "my-model" also
-# prices "my-model-2026-01-01".
+# provider's pricing page. A key also prices dated releases of that model, so "my-model"
+# prices "my-model-2026-01-01" (but not "my-model-mini"). End a key with * to match any
+# name that starts with it.
 
 [models.demo-large]
 input = 2.50
