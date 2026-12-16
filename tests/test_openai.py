@@ -241,3 +241,25 @@ def test_usage_only_chunk_and_pricing(memory, clock):
     client = instrument(make_client(lambda req: sse(STREAM)), tracer)
     list(client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True))
     assert memory.spans[0].cost == pytest.approx((7 * 1.0 + 2 * 2.0) / 1e6)
+
+
+def test_instrument_uses_the_default_or_a_factory(tmp_path):
+    import jejak
+    from jejak import MemoryExporter
+
+    memory = MemoryExporter()
+    jejak.configure(exporters=[memory])
+    try:
+        client = instrument(make_client(lambda req: httpx.Response(200, json=completion("hi"))))
+        client.chat.completions.create(model="model-x", messages=MESSAGES)
+        other = MemoryExporter()
+        factory_client = instrument(
+            make_client(lambda req: httpx.Response(200, json=completion("hi"))), lambda: jejak.Tracer([other])
+        )
+        factory_client.chat.completions.create(
+            model="model-x", messages=MESSAGES, tools=[{"type": "function", "function": {"name": "refund"}}], seed=1
+        )
+    finally:
+        jejak.configure(file=str(tmp_path / "t.jsonl"))
+    assert len(memory.spans) == 1 and len(other.spans) == 1
+    assert other.spans[0].attributes == {"tools": ["refund"], "seed": 1, "finish_reason": "stop"}

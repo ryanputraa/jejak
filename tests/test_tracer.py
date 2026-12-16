@@ -400,3 +400,22 @@ def test_configure_without_a_file_uses_jejak_file(tmp_path, monkeypatch):
         assert target.exists()
     finally:
         jejak.configure(file=str(tmp_path / "t.jsonl"))
+
+
+def test_configure_with_console_and_a_price_file(tmp_path, capsys):
+    prices = tmp_path / "prices.toml"
+    prices.write_text("[models.m]\ninput = 1\noutput = 2\n")
+    tracer = jejak.configure(file=str(tmp_path / "t.jsonl"), console=True, pricing=str(prices))
+    with jejak.trace("run"), jejak.span("ask", "llm") as s:
+        s.set_usage(1000, 1000, model="m")
+    assert tracer.pricing.lookup("m") is not None
+    assert "└─ ✓ ask  llm m" in capsys.readouterr().err
+    jejak.configure(file=str(tmp_path / "t.jsonl"))
+
+
+def test_python_dash_m_runs_the_cli():
+    import subprocess
+    import sys
+
+    result = subprocess.run([sys.executable, "-m", "jejak", "--version"], capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == f"jejak {jejak.__version__}"
