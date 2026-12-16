@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -151,7 +152,7 @@ class Trace:
     def count(self, kind: str) -> int:
         return sum(1 for s in self.spans if s.kind == kind)
 
-    def walk(self):
+    def walk(self) -> Iterator[tuple[Span, int]]:
         """Yields (span, depth) in tree order, children sorted by start time."""
         stack: list[tuple[Span, int]] = [(self.root, 0)]
         while stack:

@@ -12,6 +12,13 @@ from typing import Protocol, TextIO
 
 from .model import Span
 
+DEFAULT_FILE = ".jejak/traces.jsonl"
+
+
+def default_path() -> str:
+    """Where traces go when no file is named: ``$JEJAK_FILE``, or ``.jejak/traces.jsonl``."""
+    return os.environ.get("JEJAK_FILE") or DEFAULT_FILE
+
 
 class Exporter(Protocol):
     def export(self, span: Span) -> None: ...
@@ -25,8 +32,8 @@ class JsonlExporter:
     New files are readable by their owner only, because traces hold prompts and replies.
     """
 
-    def __init__(self, path: str | Path = ".jejak/traces.jsonl") -> None:
-        self.path = Path(path)
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = Path(path if path is not None else default_path())
         self._lock = threading.Lock()
         self._checked_tail = False
 

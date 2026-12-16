@@ -386,3 +386,17 @@ def test_thread_pools_follow_with_a_copied_context(tracer, memory):
         futures = [pool.submit(contextvars.copy_context().run, work, i) for i in range(3)]
         assert [f.result() for f in futures] == [0, 2, 4]
     assert all(s.trace_id == run.trace_id for s in memory.spans)
+
+
+def test_configure_without_a_file_uses_jejak_file(tmp_path, monkeypatch):
+    # Regression: configure() ignored $JEJAK_FILE and always wrote to .jejak/traces.jsonl.
+    target = tmp_path / "env.jsonl"
+    monkeypatch.setenv("JEJAK_FILE", str(target))
+    tracer = jejak.configure()
+    try:
+        with jejak.trace("run"):
+            pass
+        assert tracer.exporters[0].path == target
+        assert target.exists()
+    finally:
+        jejak.configure(file=str(tmp_path / "t.jsonl"))

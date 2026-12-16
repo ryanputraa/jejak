@@ -17,6 +17,7 @@ from typing import Any
 from ..tracer import SpanHandle, Tracer
 
 _MARK = "__jejak_instrumented__"
+_PARAMS = ("temperature", "top_p", "max_tokens", "max_completion_tokens", "seed", "tool_choice", "reasoning_effort")
 
 
 def instrument(client: Any, tracer: Tracer | Callable[[], Tracer] | None = None, name: str = "chat") -> Any:
@@ -67,7 +68,7 @@ def instrument(client: Any, tracer: Tracer | Callable[[], Tracer] | None = None,
 
 def _open(tracer: Tracer, name: str, kwargs: dict[str, Any]) -> SpanHandle:
     # The span is not made "current": nothing runs inside an HTTP call, and a stream outlives this frame.
-    params = {k: kwargs[k] for k in ("temperature", "max_tokens", "top_p", "tool_choice") if k in kwargs}
+    params: dict[str, Any] = {k: kwargs[k] for k in _PARAMS if k in kwargs}
     tools = kwargs.get("tools")
     if tools:
         params["tools"] = [t.get("function", {}).get("name", "?") if isinstance(t, dict) else str(t) for t in tools]

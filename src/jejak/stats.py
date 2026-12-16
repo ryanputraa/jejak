@@ -84,7 +84,7 @@ def render(stats: Stats) -> str:
     ]
     if stats.models:
         lines += ["", "models"]
-        rows = [("", "calls", "in tok", "out tok", "cost", "p50", "p95")]
+        rows: list[tuple[str, ...]] = [("", "calls", "in tok", "out tok", "cost", "p50", "p95")]
         for name, m in sorted(stats.models.items(), key=lambda kv: -(kv[1].cost or 0) - kv[1].calls * 1e-9):
             rows.append(
                 (

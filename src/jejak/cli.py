@@ -5,13 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import sys
 import time
 import webbrowser
 from pathlib import Path
 
 from . import __version__
+from .exporters import default_path
 from .model import Trace
 from .render import render_list, render_trace
 from .stats import compute
@@ -29,10 +29,6 @@ examples:
 
 The trace file is $JEJAK_FILE, or .jejak/traces.jsonl when that is not set.
 """
-
-
-def default_file() -> str:
-    return os.environ.get("JEJAK_FILE", ".jejak/traces.jsonl")
 
 
 def _parse_window(text: str) -> float:
@@ -65,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"jejak {__version__}")
-    parser.add_argument("-f", "--file", default=default_file(), help="trace file (default: %(default)s)")
+    parser.add_argument("-f", "--file", default=default_path(), help="trace file (default: %(default)s)")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     run_help = "id prefix, number from `ls`, or 'last' (default)"

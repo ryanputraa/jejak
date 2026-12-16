@@ -6,13 +6,12 @@ import contextlib
 import contextvars
 import functools
 import inspect
-import os
 import re
 import secrets
 import time
 from collections.abc import AsyncGenerator, Callable, Generator, Iterable
 from types import TracebackType
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from .exporters import Exporter, JsonlExporter
 from .model import Span, Usage
@@ -112,7 +111,7 @@ class SpanHandle:
 
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
-    ) -> bool:
+    ) -> Literal[False]:
         if exc is not None and not isinstance(exc, GeneratorExit):
             self.record_error(exc)
         if self._token is not None:
@@ -132,7 +131,7 @@ class SpanHandle:
 
     async def __aexit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
-    ) -> bool:
+    ) -> Literal[False]:
         return self.__exit__(exc_type, exc, tb)
 
 
@@ -160,7 +159,7 @@ class Tracer:
         clock: Callable[[], float] = time.time,
     ) -> None:
         if exporters is None:
-            exporters = [JsonlExporter(os.environ.get("JEJAK_FILE", ".jejak/traces.jsonl"))]
+            exporters = [JsonlExporter()]
         self.exporters = list(exporters)
         self.pricing = pricing or Pricing()
         self.redactor = Redactor(redact, redact_patterns)

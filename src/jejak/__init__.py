@@ -11,7 +11,7 @@ with jejak.trace("answer-question", input=question):
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from .exporters import ConsoleExporter, Exporter, JsonlExporter, MemoryExporter
@@ -43,13 +43,13 @@ def configure(
     """Sets up the default tracer.
 
     Args:
-        file: JSONL file to write to (default ``.jejak/traces.jsonl``).
+        file: JSONL file to write to (default ``$JEJAK_FILE``, or ``.jejak/traces.jsonl``).
         exporters: replaces the file exporter entirely.
         console: also print each finished trace as a tree to stderr.
         pricing: a :class:`Pricing` or a path to a TOML/JSON price file.
     """
     global _tracer
-    chosen = list(exporters) if exporters is not None else [JsonlExporter(file or ".jejak/traces.jsonl")]
+    chosen: list[Exporter] = list(exporters) if exporters is not None else [JsonlExporter(file)]
     if console:
         chosen.append(ConsoleExporter())
     if isinstance(pricing, str):
@@ -80,7 +80,7 @@ def current() -> SpanHandle | None:
     return current_handle()
 
 
-def _decorator(kind: str):
+def _decorator(kind: str) -> Callable[..., Any]:
     def decorator(func: Any = None, **kwargs: Any) -> Any:
         if func is not None and not callable(func):
             raise TypeError(f"use @jejak.{kind} or @jejak.{kind}(name=...)")
