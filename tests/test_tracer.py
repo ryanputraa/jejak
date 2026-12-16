@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import threading
 
 import pytest
@@ -226,3 +227,162 @@ def test_current_handle_adds_usage_inside_decorated_function(tmp_path):
     assert llm_span.model == "m" and llm_span.usage.input_tokens == 1000
     assert llm_span.cost == pytest.approx(0.002)
     assert llm_span.attributes == {"temperature": 0}
+
+
+def test_current_uses_the_tracer_that_opened_the_span(memory, tmp_path):
+    # Regression: jejak.current() used the default tracer, so a custom tracer's redaction was skipped.
+    custom = Tracer([memory], redact={"ssn"})
+    jejak.configure(file=str(tmp_path / "default.jsonl"))
+    with custom.span("lookup"):
+        jejak.current().set_output({"ssn": "123-45-6789"}).set_attribute("ssn", "123-45-6789")
+    span = memory.spans[0]
+    assert span.output == {"ssn": "[redacted]"}
+    assert span.attributes == {"ssn": "[redacted]"}
+    assert not (tmp_path / "default.jsonl").exists()
+
+
+def test_attribute_keys_are_redacted(tracer, memory):
+    # Regression: set_attribute("api_key", ...) stored the value as is.
+    with tracer.span("call", attributes={"OPENAI_API_KEY": "abc"}) as s:
+        s.set_attribute("refresh_token", "abc").set_attribute("max_tokens", 100)
+    assert memory.spans[0].attributes == {
+        "OPENAI_API_KEY": "[redacted]",
+        "refresh_token": "[redacted]",
+        "max_tokens": 100,
+    }
+
+
+def test_error_messages_are_scrubbed(tracer, memory):
+    with pytest.raises(PermissionError), tracer.span("call"):
+        raise PermissionError("Incorrect API key provided: sk-proj-abcdefghijklmnopqrstuvwxyz")
+    assert memory.spans[0].error == {"type": "PermissionError", "message": "Incorrect API key provided: [redacted]"}
+
+
+def test_ending_twice_exports_once(tracer, memory):
+    # Regression: end() after the with-block (or twice) wrote the span twice.
+    with tracer.span("run") as s:
+        pass
+    s.end()
+    s.end(RuntimeError("late"))
+    assert len(memory.spans) == 1
+    assert memory.spans[0].status == "ok"
+
+
+def test_exit_in_another_context_keeps_that_contexts_span(tracer):
+    # Regression: leaving a span in a different context cleared whatever span was current there.
+    inner = tracer.span("inner")
+    with tracer.span("outer") as outer:
+        contextvars.copy_context().run(inner.__enter__)
+        inner.__exit__(None, None, None)
+        assert jejak.current_span() is outer.span
+
+
+def test_sync_generators_stay_open_while_iterated(tracer, memory, clock):
+    @tracer.wrap(kind="retrieval")
+    def pages(n: int):
+        for i in range(n):
+            assert current_span().name.endswith("pages")
+            with tracer.span(f"fetch-{i}"):
+                clock.tick(1)
+            yield i
+        return "done"
+
+    with tracer.trace("run"):
+        seen = []
+        for page in pages(3):
+            # Between items the caller's own span is current, not the generator's.
+            assert current_span().name == "run"
+            seen.append(page)
+    assert seen == [0, 1, 2]
+    spans = {s.name.rsplit(".", 1)[-1]: s for s in memory.spans}
+    gen = spans["pages"]
+    assert gen.duration == 3 and gen.output == "done" and gen.attributes["yielded"] == 3
+    assert spans["fetch-0"].parent_id == gen.span_id
+    assert gen.parent_id == spans["run"].span_id
+
+
+def test_generator_closed_early_and_failing_generators(tracer, memory):
+    @tracer.wrap
+    def numbers():
+        yield 1
+        yield 2
+        raise ValueError("boom")
+
+    gen = numbers()
+    assert next(gen) == 1
+    gen.close()
+    assert memory.spans[-1].status == "ok" and memory.spans[-1].output == [1]
+
+    with pytest.raises(ValueError):
+        list(numbers())
+    assert memory.spans[-1].status == "error" and memory.spans[-1].output == [1, 2]
+
+
+def test_generator_send_and_throw_pass_through(tracer, memory):
+    @tracer.wrap
+    def echo():
+        received = []
+        while True:
+            try:
+                value = yield len(received)
+            except KeyError:
+                received.append("caught")
+                continue
+            if value is None:
+                return received
+            received.append(value)
+
+    gen = echo()
+    assert next(gen) == 0
+    assert gen.send("a") == 1
+    assert gen.throw(KeyError()) == 2
+    with pytest.raises(StopIteration) as stop:
+        gen.send(None)
+    assert stop.value.value == ["a", "caught"]
+    assert memory.spans[-1].output == ["a", "caught"]
+
+
+async def test_async_generators_stay_open_while_iterated(tracer, memory):
+    @tracer.wrap(kind="llm")
+    async def stream_tokens(prompt: str):
+        for word in prompt.split():
+            await asyncio.sleep(0)
+            assert current_span().name.endswith("stream_tokens")
+            yield word
+
+    with tracer.trace("run"):
+        words = [w async for w in stream_tokens("a b c")]
+        assert current_span().name == "run"
+    assert words == ["a", "b", "c"]
+    gen = next(s for s in memory.spans if s.kind == "llm")
+    assert gen.output == ["a", "b", "c"] and gen.status == "ok"
+
+    agen = stream_tokens("x y")
+    assert await agen.__anext__() == "x"
+    await agen.aclose()
+    assert memory.spans[-1].output == ["x"]
+
+
+async def test_failing_async_generator_is_an_error(tracer, memory):
+    @tracer.wrap
+    async def broken():
+        yield 1
+        raise RuntimeError("stream died")
+
+    with pytest.raises(RuntimeError):
+        async for _ in broken():
+            pass
+    assert memory.spans[-1].error["type"] == "RuntimeError"
+
+
+def test_thread_pools_follow_with_a_copied_context(tracer, memory):
+    from concurrent.futures import ThreadPoolExecutor
+
+    @tracer.wrap(kind="tool")
+    def work(i: int) -> int:
+        return i * 2
+
+    with tracer.trace("run") as run, ThreadPoolExecutor(2) as pool:
+        futures = [pool.submit(contextvars.copy_context().run, work, i) for i in range(3)]
+        assert [f.result() for f in futures] == [0, 2, 4]
+    assert all(s.trace_id == run.trace_id for s in memory.spans)

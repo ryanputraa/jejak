@@ -17,7 +17,7 @@ from typing import Any
 from .exporters import ConsoleExporter, Exporter, JsonlExporter, MemoryExporter
 from .model import Span, Trace, Usage
 from .pricing import Price, Pricing
-from .tracer import SpanHandle, Tracer, current_span, wrap_function
+from .tracer import SpanHandle, Tracer, current_handle, current_span, wrap_function
 
 __version__ = "0.1.0"
 
@@ -74,11 +74,10 @@ def current() -> SpanHandle | None:
         reply = my_client.complete(prompt)
         jejak.current().set_usage(reply.input_tokens, reply.output_tokens, model="my-model")
         return reply.text
+
+    The handle belongs to the tracer that opened the span, so that tracer's redaction and limits apply.
     """
-    open_span = current_span()
-    if open_span is None:
-        return None
-    return SpanHandle(get_tracer(), open_span, new_trace=False)
+    return current_handle()
 
 
 def _decorator(kind: str):
