@@ -157,3 +157,87 @@ def test_instrumenting_twice_records_once(tracer, memory):
     instrument(instrument(client, tracer), tracer)
     client.chat.completions.create(model="model-x", messages=MESSAGES)
     assert len(memory.spans) == 1
+
+
+def test_stream_read_with_next(tracer, memory):
+    # Regression: the wrapper had no __next__, so next(stream) raised TypeError.
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    first = next(stream)
+    assert first.choices[0].delta.role == "assistant"
+    rest = list(stream)
+    assert len(rest) == len(STREAM) - 1
+    assert memory.spans[0].output == "Hello"
+    assert memory.spans[0].attributes["finish_reason"] == "stop"
+
+
+def test_stream_dropped_half_read_is_finished_and_marked(tracer, memory):
+    import gc
+
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    next(stream)
+    next(stream)
+    del stream
+    gc.collect()
+    assert len(memory.spans) == 1
+    assert memory.spans[0].output == "Hel"
+    assert memory.spans[0].attributes["incomplete"] is True
+
+
+def test_break_ends_the_span_right_away(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    for _ in stream:
+        break
+    assert len(memory.spans) == 1 and memory.spans[0].attributes["incomplete"] is True
+
+
+def test_error_mid_stream_is_recorded(tracer, memory):
+    def handler(req):
+        body = f"data: {json.dumps(STREAM[1])}\n\n" + 'data: {"error": {"message": "overloaded"}}\n\n'
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    client = instrument(make_client(handler), tracer)
+    stream = client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    with pytest.raises(openai.APIError):
+        for _ in stream:
+            pass
+    span = memory.spans[0]
+    assert span.status == "error" and span.output == "Hel"
+    assert "incomplete" not in span.attributes
+
+
+def test_stream_as_context_manager(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    with client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True) as stream:
+        next(stream)
+    assert len(memory.spans) == 1 and memory.spans[0].status == "ok"
+
+
+async def test_async_stream_anext_and_close(tracer, memory):
+    client = instrument(make_client(lambda req: sse(STREAM), openai.AsyncOpenAI), tracer)
+    stream = await client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True)
+    await anext(stream)
+    await anext(stream)
+    async with stream:
+        pass
+    assert memory.spans[0].output == "Hel" and memory.spans[0].attributes["incomplete"] is True
+
+
+async def test_async_failure_before_any_chunk(tracer, memory):
+    client = instrument(
+        make_client(lambda req: httpx.Response(500, json={"error": {"message": "down"}}), openai.AsyncOpenAI), tracer
+    )
+    with pytest.raises(openai.InternalServerError):
+        await client.chat.completions.create(model="model-x", messages=MESSAGES)
+    assert memory.spans[0].status == "error"
+
+
+def test_usage_only_chunk_and_pricing(memory, clock):
+    from jejak import Pricing, Tracer
+
+    tracer = Tracer([memory], clock=clock, pricing=Pricing({"model-x": (1.0, 2.0)}))
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    list(client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True))
+    assert memory.spans[0].cost == pytest.approx((7 * 1.0 + 2 * 2.0) / 1e6)

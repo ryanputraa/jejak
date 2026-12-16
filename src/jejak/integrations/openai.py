@@ -8,9 +8,10 @@ client = instrument(OpenAI())
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any
 
 from ..tracer import SpanHandle, Tracer
@@ -154,8 +155,9 @@ class _Accumulator:
             return
         self.done = True
         text = "".join(self.text)
+        output: Any
         if self.tool_calls:
-            output: Any = {"tool_calls": [self.tool_calls[i] for i in sorted(self.tool_calls)]}
+            output = {"tool_calls": [self.tool_calls[i] for i in sorted(self.tool_calls)]}
             if text:
                 output["content"] = text
         else:
@@ -163,76 +165,130 @@ class _Accumulator:
         self.handle.set_output(output)
         if self.finish_reason:
             self.handle.set_attribute("finish_reason", self.finish_reason)
+        elif error is None:
+            # The caller stopped reading (or dropped the stream) before the model finished.
+            self.handle.set_attribute("incomplete", True)
         self.handle.end(error)
 
 
 class _Stream:
+    """Passes chunks through unchanged and ends the span when the stream is used up, fails or closes.
+
+    Supports ``for``, ``next()`` and ``with``. A stream dropped half-read is finished when it is
+    garbage collected, marked ``incomplete``.
+    """
+
     def __init__(self, inner: Any, handle: SpanHandle) -> None:
         self._inner = inner
+        self._iterator: Iterator[Any] | None = None
         self._acc = _Accumulator(handle)
 
-    def __iter__(self):
+    def __next__(self) -> Any:
         try:
-            for chunk in self._inner:
-                self._acc.add(chunk)
-                yield chunk
-        except GeneratorExit:
-            # The caller stopped reading early; what arrived so far is still the answer.
+            if self._iterator is None:
+                self._iterator = iter(self._inner)
+            chunk = next(self._iterator)
+        except StopIteration:
             self._acc.finish()
             raise
         except BaseException as e:
             self._acc.finish(e)
             raise
-        self._acc.finish()
+        self._acc.add(chunk)
+        return chunk
 
-    def __enter__(self):
+    def __iter__(self) -> Iterator[Any]:
+        # A generator, so that breaking out of a for loop closes it right away and ends the span.
+        try:
+            while True:
+                try:
+                    chunk = self.__next__()
+                except StopIteration:
+                    return
+                yield chunk
+        except GeneratorExit:
+            self._acc.finish()
+            raise
+
+    def __enter__(self) -> _Stream:
         return self
 
-    def __exit__(self, *exc: Any) -> None:
+    def __exit__(self, *exc: object) -> None:
         self.close()
 
     def close(self) -> None:
-        close = getattr(self._inner, "close", None)
-        if close:
-            close()
-        self._acc.finish()
+        try:
+            close = getattr(self._inner, "close", None)
+            if close:
+                close()
+        finally:
+            self._acc.finish()
+
+    def __del__(self) -> None:
+        acc = self.__dict__.get("_acc")
+        if acc is not None and not acc.done:
+            with contextlib.suppress(Exception):
+                acc.finish()
 
     def __getattr__(self, item: str) -> Any:
         return getattr(self._inner, item)
 
 
 class _AsyncStream:
+    """The ``async`` counterpart of :class:`_Stream`: ``async for``, ``anext()`` and ``async with``."""
+
     def __init__(self, inner: Any, handle: SpanHandle) -> None:
         self._inner = inner
+        self._iterator: AsyncIterator[Any] | None = None
         self._acc = _Accumulator(handle)
 
-    async def __aiter__(self):
+    async def __anext__(self) -> Any:
         try:
-            async for chunk in self._inner:
-                self._acc.add(chunk)
-                yield chunk
-        except GeneratorExit:
-            # The caller stopped reading early; what arrived so far is still the answer.
+            if self._iterator is None:
+                self._iterator = self._inner.__aiter__()
+            chunk = await self._iterator.__anext__()
+        except StopAsyncIteration:
             self._acc.finish()
             raise
         except BaseException as e:
             self._acc.finish(e)
             raise
-        self._acc.finish()
+        self._acc.add(chunk)
+        return chunk
 
-    async def __aenter__(self):
+    async def __aiter__(self) -> AsyncIterator[Any]:
+        try:
+            while True:
+                try:
+                    chunk = await self.__anext__()
+                except StopAsyncIteration:
+                    return
+                yield chunk
+        except GeneratorExit:
+            self._acc.finish()
+            raise
+
+    async def __aenter__(self) -> _AsyncStream:
         return self
 
-    async def __aexit__(self, *exc: Any) -> None:
+    async def __aexit__(self, *exc: object) -> None:
         await self.close()
 
     async def close(self) -> None:
-        close = getattr(self._inner, "close", None)
-        if close:
-            result = close()
-            if inspect.isawaitable(result):
-                await result
-        self._acc.finish()
+        try:
+            close = getattr(self._inner, "close", None)
+            if close:
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+        finally:
+            self._acc.finish()
+
+    def __del__(self) -> None:
+        acc = self.__dict__.get("_acc")
+        if acc is not None and not acc.done:
+            with contextlib.suppress(Exception):
+                acc.finish()
 
     def __getattr__(self, item: str) -> Any:
         return getattr(self._inner, item)
