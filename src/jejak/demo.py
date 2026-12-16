@@ -72,9 +72,10 @@ def write_demo(path: str | Path, runs: int = 20, seed: int = 7, start: float | N
             failed = run % 7 == 3
             try:
                 with tracer.span(tool, "tool", input={"question": question}) as t:
-                    clock.advance(rng.uniform(0.05, 1.8) if tool != "search_docs" else rng.uniform(0.4, 2.5))
                     if failed:
-                        raise TimeoutError("orders service did not answer within 2s")
+                        clock.advance(2.0)
+                        raise TimeoutError(f"{tool} did not answer within 2s")
+                    clock.advance(rng.uniform(0.05, 1.8) if tool != "search_docs" else rng.uniform(0.4, 2.5))
                     t.set_output({"ok": True})
             except TimeoutError:
                 pass

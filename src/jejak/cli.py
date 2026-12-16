@@ -110,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         from .demo import write_demo
 
         count = write_demo(path, runs=args.n)
-        print(f"Wrote {args.n} demo runs ({count} spans) to {path}. Try: jejak -f {path} serve")
+        hint = "jejak serve" if args.file == default_path() else f"jejak -f {path} serve"
+        print(f"Wrote {args.n} demo runs ({count} spans) to {path}. Try: jejak ls, then {hint}")
         return 0
 
     if args.command == "serve":
