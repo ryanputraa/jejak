@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 640" width="1100" height="640" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">
+<rect width="1100" height="640" fill="#ffffff" stroke="#d0d7de"/>
+<text x="16" y="28" font-weight="700" font-size="15" fill="#1f2328">jejak</text>
+<rect x="70" y="12" width="200" height="24" rx="6" fill="#fff" stroke="#d0d7de"/><text x="80" y="29" fill="#8c959f">Filter by name or id</text>
+<rect x="286" y="17" width="13" height="13" rx="3" fill="#fff" stroke="#8c959f"/><text x="305" y="29" fill="#1f2328">Errors only</text>
+<text x="1084" y="29" text-anchor="end" fill="#656d76" font-size="12">20 traces · 3 failed · $0.12 · p50 3.71s</text>
+<line x1="0" y1="46" x2="1100" y2="46" stroke="#d0d7de"/>
+<line x1="330" y1="46" x2="330" y2="612" stroke="#d0d7de"/>
+<text x="16" y="67" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="86" fill="#656d76" font-size="11.5">09:38:02 · 3.87s · 2 llm · 1 tools · 2,970 tok · $0.0086</text>
+<line x1="0" y1="98" x2="330" y2="98" stroke="#d0d7de"/>
+<text x="16" y="119" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="138" fill="#656d76" font-size="11.5">09:32:48 · 3.71s · 2 llm · 1 tools · 2,833 tok · $0.0067</text>
+<line x1="0" y1="150" x2="330" y2="150" stroke="#d0d7de"/>
+<rect x="0" y="150" width="330" height="52" fill="#ddf4ff"/>
+<text x="16" y="171" font-weight="600" fill="#cf222e">✗ support-agent</text>
+<text x="16" y="190" fill="#656d76" font-size="11.5">09:20:09 · 3.09s · 2 llm · 1 tools · 1,340 tok · $0.0003</text>
+<line x1="0" y1="202" x2="330" y2="202" stroke="#d0d7de"/>
+<text x="16" y="223" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="242" fill="#656d76" font-size="11.5">09:12:16 · 2.92s · 2 llm · 1 tools · 2,747 tok · $0.0066</text>
+<line x1="0" y1="254" x2="330" y2="254" stroke="#d0d7de"/>
+<text x="16" y="275" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="294" fill="#656d76" font-size="11.5">09:10:14 · 3.34s · 2 llm · 1 tools · 1,990 tok · $0.0053</text>
+<line x1="0" y1="306" x2="330" y2="306" stroke="#d0d7de"/>
+<text x="16" y="327" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="346" fill="#656d76" font-size="11.5">09:06:15 · 3.38s · 2 llm · 1 tools · 2,043 tok · $0.0047</text>
+<line x1="0" y1="358" x2="330" y2="358" stroke="#d0d7de"/>
+<text x="16" y="379" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="398" fill="#656d76" font-size="11.5">08:54:49 · 4.51s · 2 llm · 1 tools · 3,061 tok · $0.0081</text>
+<line x1="0" y1="410" x2="330" y2="410" stroke="#d0d7de"/>
+<text x="16" y="431" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="450" fill="#656d76" font-size="11.5">08:53:43 · 2.91s · 2 llm · 1 tools · 2,934 tok · $0.0073</text>
+<line x1="0" y1="462" x2="330" y2="462" stroke="#d0d7de"/>
+<text x="16" y="483" font-weight="600" fill="#1f2328">support-agent</text>
+<text x="16" y="502" fill="#656d76" font-size="11.5">08:39:13 · 4.98s · 2 llm · 1 tools · 2,658 tok · $0.0075</text>
+<line x1="0" y1="514" x2="330" y2="514" stroke="#d0d7de"/>
+<text x="16" y="535" font-weight="600" fill="#cf222e">✗ support-agent</text>
+<text x="16" y="554" fill="#656d76" font-size="11.5">08:32:33 · 3.26s · 2 llm · 1 tools · 1,264 tok · $0.0002</text>
+<line x1="0" y1="566" x2="330" y2="566" stroke="#d0d7de"/>
+<text x="346" y="72" fill="#656d76" font-size="12">support-agent · 3.09s · 5 spans · $0.0003</text>
+<text x="346" y="101" fill="#1f2328"><tspan font-size="10" font-weight="700" fill="#8250df">AGENT</tspan> ✗ support-agent</text>
+<rect x="586.0" y="90" width="434.0" height="14" rx="3" fill="#8250df" opacity="0.85" stroke="#cf222e" stroke-width="2"/>
+<text x="1084" y="101" text-anchor="end" fill="#656d76" font-size="11" font-family="ui-monospace, Menlo, monospace">3.09s</text>
+<text x="360" y="125" fill="#1f2328"><tspan font-size="10" font-weight="700" fill="#0969da">LLM</tspan> plan</text>
+<rect x="586.0" y="114" width="82.9" height="14" rx="3" fill="#0969da" opacity="0.85"/>
+<text x="1084" y="125" text-anchor="end" fill="#656d76" font-size="11" font-family="ui-monospace, Menlo, monospace">590ms</text>
+<text x="360" y="149" fill="#1f2328"><tspan font-size="10" font-weight="700" fill="#bf8700">RETRIEVAL</tspan> retrieve-context</text>
+<rect x="668.9" y="138" width="9.4" height="14" rx="3" fill="#bf8700" opacity="0.85"/>
+<text x="1084" y="149" text-anchor="end" fill="#656d76" font-size="11" font-family="ui-monospace, Menlo, monospace">67ms</text>
+<rect x="338" y="158" width="754" height="22" rx="4" fill="#ddf4ff"/>
+<text x="360" y="173" fill="#1f2328"><tspan font-size="10" font-weight="700" fill="#1a7f37">TOOL</tspan> ✗ shipping_zones</text>
+<rect x="678.3" y="162" width="280.9" height="14" rx="3" fill="#1a7f37" opacity="0.85" stroke="#cf222e" stroke-width="2"/>
+<text x="1084" y="173" text-anchor="end" fill="#656d76" font-size="11" font-family="ui-monospace, Menlo, monospace">2.00s</text>
+<text x="360" y="197" fill="#1f2328"><tspan font-size="10" font-weight="700" fill="#0969da">LLM</tspan> apologize</text>
+<rect x="959.3" y="186" width="60.7" height="14" rx="3" fill="#0969da" opacity="0.85"/>
+<text x="1084" y="197" text-anchor="end" fill="#656d76" font-size="11" font-family="ui-monospace, Menlo, monospace">432ms</text>
+<rect x="330" y="224" width="770" height="388" fill="#f6f8fa"/><line x1="330" y1="224" x2="1100" y2="224" stroke="#d0d7de"/>
+<text x="346" y="250" font-weight="700" font-size="15" fill="#1f2328">shipping_zones</text>
+<text x="346" y="272" fill="#656d76">kind</text><text x="426" y="272" fill="#1f2328">tool</text>
+<text x="346" y="291" fill="#656d76">status</text><text x="426" y="291" fill="#1f2328">error</text>
+<text x="346" y="310" fill="#656d76">duration</text><text x="426" y="310" fill="#1f2328">2.00s</text>
+<text x="346" y="329" fill="#656d76">span id</text><text x="426" y="329" fill="#1f2328">82a198b0d8edca00</text>
+<text x="346" y="356" font-weight="700" fill="#cf222e">Error</text>
+<rect x="346" y="364" width="738" height="28" rx="6" fill="#fff" stroke="#d0d7de"/>
+<text x="356" y="383" fill="#cf222e" font-family="ui-monospace, Menlo, monospace" font-size="12">TimeoutError: shipping_zones did not answer within 2s</text>
+<text x="346" y="414" font-weight="700" fill="#1f2328">Input</text>
+<rect x="346" y="422" width="738" height="28" rx="6" fill="#fff" stroke="#d0d7de"/>
+<text x="356" y="441" fill="#1f2328" font-family="ui-monospace, Menlo, monospace" font-size="12">{&quot;question&quot;: &quot;Do you ship to Bandung?&quot;}</text>
+<line x1="0" y1="612" x2="1100" y2="612" stroke="#d0d7de"/>
+<text x="550.0" y="630" text-anchor="middle" fill="#656d76" font-size="11.5">Illustration of the web viewer, drawn from a real `jejak demo` run (not a screenshot)</text>
+</svg>
