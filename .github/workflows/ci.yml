@@ -5,10 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.11", "3.12", "3.13"]
     steps:
@@ -17,10 +21,35 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
-      - run: ruff check . && ruff format --check .
-      - run: pytest -q
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Type check
+        run: mypy
+      - name: Tests
+        run: coverage run -m pytest -q && coverage report
       - name: CLI smoke test
         run: |
           jejak -f /tmp/t.jsonl demo -n 5
           jejak -f /tmp/t.jsonl ls
+          jejak -f /tmp/t.jsonl show --io
           jejak -f /tmp/t.jsonl stats
+          jejak -f /tmp/t.jsonl export last --otel > /dev/null
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build
+      - run: python -m build
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/jejak -f /tmp/w.jsonl demo -n 3 && /tmp/clean/bin/jejak -f /tmp/w.jsonl ls
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
