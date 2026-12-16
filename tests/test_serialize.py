@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from jejak.serialize import to_jsonable
+from jejak.serialize import Redactor, to_jsonable
 
 
 @dataclass
@@ -49,3 +49,58 @@ def test_cycles_do_not_loop():
     a: list = [1]
     a.append(a)
     assert to_jsonable(a) == [1, "<cycle>"]
+
+
+def test_key_names_match_as_whole_words():
+    data = {
+        "OPENAI_API_KEY": 1,
+        "apiKey": 2,
+        "X-Auth-Token": 3,
+        "client_secret": 4,
+        "Set-Cookie": 5,
+        "max_tokens": 6,
+        "input_tokens": 7,
+        "secretary": 8,
+    }
+    assert to_jsonable(data) == {
+        "OPENAI_API_KEY": "[redacted]",
+        "apiKey": "[redacted]",
+        "X-Auth-Token": "[redacted]",
+        "client_secret": "[redacted]",
+        "Set-Cookie": "[redacted]",
+        "max_tokens": 6,
+        "input_tokens": 7,
+        "secretary": 8,
+    }
+
+
+def test_secrets_inside_text_are_scrubbed():
+    text = "call failed with key sk-proj-0123456789abcdefghij and header Bearer abc.def-ghi_jkl"
+    assert to_jsonable(text) == "call failed with key [redacted] and header [redacted]"
+    assert to_jsonable(["AKIAABCDEFGHIJKLMNOP"]) == ["[redacted]"]
+    assert to_jsonable("ask-me-anything about tokens") == "ask-me-anything about tokens"
+
+
+def test_custom_redactor_patterns():
+    redactor = Redactor(names={"ssn"}, patterns=[r"\d{3}-\d{2}-\d{4}"])
+    assert to_jsonable({"note": "ssn is 123-45-6789", "ssn": "x"}, redact=redactor) == {
+        "note": "ssn is [redacted]",
+        "ssn": "[redacted]",
+    }
+
+
+def test_non_finite_floats_become_strings():
+    # Regression: NaN was written as a bare NaN, which the viewer's JSON parser rejects.
+    assert to_jsonable({"score": float("nan"), "hi": float("inf")}) == {"score": "nan", "hi": "inf"}
+
+
+def test_broken_repr_and_model_dump_never_raise():
+    class Broken:
+        def __repr__(self):
+            raise RuntimeError("no repr")
+
+        def model_dump(self):
+            raise RuntimeError("no dump")
+
+    assert to_jsonable(Broken()) == "<Broken>"
+    assert to_jsonable(Model).startswith("<class")
