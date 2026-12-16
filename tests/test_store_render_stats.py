@@ -213,3 +213,27 @@ def test_jsonl_lines_from_many_threads_stay_whole(tmp_path):
     for t in threads:
         t.join()
     assert len(load_spans(path)) == 200
+
+
+def test_render_trace_io_lines_follow_the_tree():
+    spans = [
+        span("run", "a", input="q", output="done"),
+        span("first", "b", "a", start=0.0, input="x"),
+        span("second", "c", "a", start=0.0, end=1.0001, output="y"),
+    ]
+    assert render_trace(build_traces(spans)[0], show_io=True).splitlines()[1:] == [
+        "✓ run  1.00s",
+        "in:  q",
+        "out: done",
+        "├─ ✓ first  1.00s",
+        "│  in:  x",
+        "└─ ✓ second  1.00s",
+        "   out: y",
+    ]
+
+
+def test_render_keeps_one_span_per_line():
+    spans = [span("multi\nline", "a", status="error", error={"type": "E", "message": "first\n  second"})]
+    text = render_trace(build_traces(spans)[0])
+    assert text.splitlines()[1] == "✗ multi line  1.00s  E: first second"
+    assert "multi line" in render_list(build_traces(spans))

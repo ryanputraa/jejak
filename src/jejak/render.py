@@ -34,6 +34,10 @@ def fmt_tokens(n: int) -> str:
     return f"{n:,} tok"
 
 
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
 def _one_line(value: Any, width: int) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
     text = " ".join(text.split())
@@ -42,7 +46,7 @@ def _one_line(value: Any, width: int) -> str:
 
 def span_line(span: Span) -> str:
     mark = "✗" if span.status == "error" else "✓"
-    parts = [f"{mark} {span.name}"]
+    parts = [f"{mark} {_flat(span.name)}"]
     label = KIND_LABEL.get(span.kind)
     if label:
         parts.append(label + (f" {span.model}" if span.model else ""))
@@ -52,7 +56,8 @@ def span_line(span: Span) -> str:
     if span.cost is not None:
         parts.append(fmt_cost(span.cost))
     if span.error:
-        parts.append(f"{span.error.get('type', 'Error')}: {span.error.get('message', '')}")
+        message = " ".join(str(span.error.get("message", "")).split())
+        parts.append(f"{span.error.get('type', 'Error')}: {message}")
     return "  ".join(parts)
 
 
@@ -71,32 +76,21 @@ def render_trace(trace: Trace, show_io: bool = False, width: int = 100) -> str:
         header.append(fmt_cost(trace.cost))
     lines = ["  ".join(header)]
 
-    # Track, per depth, whether that ancestor still has siblings below it.
-    open_levels: list[bool] = []
-    entries = list(trace.walk())
-    for index, (span, depth) in enumerate(entries):
-        is_last = True
-        for _, later_depth in entries[index + 1 :]:
-            if later_depth < depth:
-                break
-            if later_depth == depth:
-                is_last = False
-                break
-        if depth == 0:
-            prefix = ""
-            open_levels = []
-        else:
-            del open_levels[depth - 1 :]
-            prefix = "".join("│  " if still_open else "   " for still_open in open_levels)
-            prefix += "└─ " if is_last else "├─ "
-            open_levels.append(not is_last)
-        lines.append(prefix + span_line(span))
+    # Each stack entry carries the tree prefix its children continue: "│  " under a span with siblings
+    # still to come, blank under a last child.
+    stack: list[tuple[Span, str, str]] = [(trace.root, "", "")]
+    while stack:
+        span, branch, pad = stack.pop()
+        lines.append(branch + span_line(span))
         if show_io:
-            pad = "".join("│  " if o else "   " for o in open_levels)
             if span.input is not None:
                 lines.append(pad + "in:  " + _one_line(span.input, width - len(pad)))
             if span.output is not None:
                 lines.append(pad + "out: " + _one_line(span.output, width - len(pad)))
+        kids = sorted(trace.children.get(span.span_id, []), key=lambda s: s.start)
+        for index in range(len(kids) - 1, -1, -1):
+            last = index == len(kids) - 1
+            stack.append((kids[index], pad + ("└─ " if last else "├─ "), pad + ("   " if last else "│  ")))
     return "\n".join(lines)
 
 
@@ -110,7 +104,7 @@ def render_list(traces: list[Trace]) -> str:
             (
                 str(i),
                 time.strftime("%m-%d %H:%M:%S", time.localtime(t.start)),
-                s["name"],
+                _flat(s["name"]),
                 fmt_duration(t.duration),
                 str(s["llm_calls"]),
                 str(s["tool_calls"]),
