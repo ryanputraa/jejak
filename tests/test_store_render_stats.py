@@ -117,6 +117,8 @@ def test_formatting_helpers():
     assert fmt_duration(12.345) == "12.35s"
     assert fmt_duration(125) == "2m05s"
     assert fmt_cost(None) == "" and fmt_cost(0) == "$0" and fmt_cost(0.0012) == "$0.0012" and fmt_cost(1.5) == "$1.50"
+    # Regression: tiny costs printed as "$0.0000", which reads as free.
+    assert fmt_cost(0.000004) == "<$0.0001"
 
 
 def test_percentile_is_nearest_rank():

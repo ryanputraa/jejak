@@ -25,6 +25,8 @@ def fmt_cost(cost: float | None) -> str:
         return ""
     if cost == 0:
         return "$0"
+    if cost < 0.0001:
+        return "<$0.0001"
     if cost < 0.01:
         return f"${cost:.4f}"
     return f"${cost:.2f}"

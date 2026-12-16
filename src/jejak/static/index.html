@@ -77,7 +77,7 @@ const fmtDur = (s) => {
   const whole = Math.floor(s);
   return `${Math.floor(whole / 60)}m${String(whole % 60).padStart(2, "0")}s`;
 };
-const fmtCost = (c) => c == null ? "" : c === 0 ? "$0" : c < 0.01 ? `$${c.toFixed(4)}` : `$${c.toFixed(2)}`;
+const fmtCost = (c) => c == null ? "" : c === 0 ? "$0" : c < 0.0001 ? "<$0.0001" : c < 0.01 ? `$${c.toFixed(4)}` : `$${c.toFixed(2)}`;
 const fmtTime = (t) => new Date(t * 1000).toLocaleString();
 const pretty = (v) => typeof v === "string" ? v : JSON.stringify(v, null, 2);
 
