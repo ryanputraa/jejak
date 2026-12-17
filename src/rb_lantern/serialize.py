@@ -103,6 +103,11 @@ class _Converter:
         if isinstance(value, bytes | bytearray):
             return f"<{len(value)} bytes>"
         if depth <= 0:
+            # The repr of a container shows everything below it, secret keys included, so only mark the cut.
+            if isinstance(value, Mapping) or _has_fields(value):
+                return "{…}"
+            if isinstance(value, list | tuple | set | frozenset):
+                return "[…]"
             return self.text(_safe_repr(value))
         if id(value) in seen:
             return "<cycle>"
@@ -132,6 +137,13 @@ class _Converter:
                 converted.append(f"… +{len(items) - self.max_items} more")
             return converted
         return self.text(_safe_repr(value))
+
+
+def _has_fields(value: Any) -> bool:
+    """A dataclass instance or a pydantic-style model: converted as a mapping when there is depth left."""
+    if isinstance(value, type):
+        return False
+    return dataclasses.is_dataclass(value) or callable(getattr(value, "model_dump", None))
 
 
 def _safe_repr(value: Any) -> str:

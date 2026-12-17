@@ -14,6 +14,11 @@ class Model:
         return {"name": "pydantic-like", "token": "abc"}
 
 
+@dataclass
+class Login:
+    password: str
+
+
 class Opaque:
     def __repr__(self):
         return "<Opaque>"
@@ -42,7 +47,17 @@ def test_limits_keep_payloads_small():
     big = to_jsonable({str(i): i for i in range(4)}, max_items=2)
     assert big == {"0": 0, "1": 1, "…": "+2 more"}
     deep = {"a": {"b": {"c": {"d": 1}}}}
-    assert to_jsonable(deep, max_depth=2) == {"a": {"b": "{'c': {'d': 1}}"}}
+    assert to_jsonable(deep, max_depth=2) == {"a": {"b": "{…}"}}
+    assert to_jsonable([[[1]]], max_depth=2) == [["[…]"]]
+
+
+def test_secret_keys_below_the_depth_limit_stay_redacted():
+    # Regression: the cut-off level was written as its repr, which showed secret keys' values.
+    deep = {"api_key": "hunter2"}
+    for _ in range(8):
+        deep = {"next": deep}
+    assert "hunter2" not in str(to_jsonable(deep))
+    assert "hunter2" not in str(to_jsonable({"a": {"b": Login("hunter2")}}, max_depth=2))
 
 
 def test_cycles_do_not_loop():
