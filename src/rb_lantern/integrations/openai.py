@@ -135,6 +135,9 @@ class _Accumulator:
         if usage is not None:
             self.handle.set_usage(_get(usage, "prompt_tokens", 0), _get(usage, "completion_tokens", 0))
         for choice in _get(chunk, "choices") or []:
+            # With n > 1 the choices arrive interleaved; record the first, as for a call without stream.
+            if (_get(choice, "index") or 0) != 0:
+                continue
             delta = _get(choice, "delta")
             if delta is not None:
                 piece = _get(delta, "content")

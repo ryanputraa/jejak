@@ -10,6 +10,8 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
   prefix. The repository is now github.com/ryanputraa/rb-lantern.
 - Values nested deeper than the depth limit are written as `{…}` or `[…]` instead of their repr, which
   showed the values of secret keys such as `api_key` below the cut.
+- A streamed completion with `n` > 1 records the first choice, as a call without `stream` does, instead
+  of the text of all choices run together.
 
 ## 0.1.0 - 2026-12-16
 

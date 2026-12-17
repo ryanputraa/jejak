@@ -135,6 +135,21 @@ def test_streamed_tool_calls(tracer, memory):
     assert memory.spans[0].output == {"tool_calls": [{"name": "refund", "arguments": '{"amount": 10}'}]}
 
 
+def test_stream_with_several_choices_records_the_first(tracer, memory):
+    # Regression: with n=2 the two choices' text was run together into one output.
+    def choice(index, content=None, finish=None):
+        c = chunk()
+        c["choices"] = [{"index": index, "delta": {"content": content} if content else {}, "finish_reason": finish}]
+        return c
+
+    chunks = [choice(0, "Hel"), choice(1, "Bon"), choice(0, "lo"), choice(1, "jour"), choice(0, finish="stop")]
+    chunks.append(choice(1, finish="length"))
+    client = instrument(make_client(lambda req: sse(chunks)), tracer)
+    list(client.chat.completions.create(model="model-x", messages=MESSAGES, stream=True, n=2))
+    assert memory.spans[0].output == "Hello"
+    assert memory.spans[0].attributes["finish_reason"] == "stop"
+
+
 async def test_async_client(tracer, memory):
     client = instrument(
         make_client(lambda req: httpx.Response(200, json=completion("async hi")), openai.AsyncOpenAI), tracer
