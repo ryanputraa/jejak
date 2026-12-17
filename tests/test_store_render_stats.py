@@ -1,10 +1,10 @@
 import json
 
-from jejak.model import Span, Usage
-from jejak.render import fmt_cost, fmt_duration, render_list, render_trace
-from jejak.stats import compute, percentile
-from jejak.stats import render as render_stats
-from jejak.store import build_traces, find_trace, load_spans
+from rb_lantern.model import Span, Usage
+from rb_lantern.render import fmt_cost, fmt_duration, render_list, render_trace
+from rb_lantern.stats import compute, percentile
+from rb_lantern.stats import render as render_stats
+from rb_lantern.store import build_traces, find_trace, load_spans
 
 
 def span(name, sid, parent=None, trace="t1", start=0.0, end=1.0, kind="custom", **kw):
@@ -185,7 +185,7 @@ def test_spans_in_a_parent_loop_still_show():
 
 
 def test_jsonl_writes_whole_lines_and_closes_cut_ones(tmp_path):
-    from jejak import JsonlExporter
+    from rb_lantern import JsonlExporter
 
     path = tmp_path / "t.jsonl"
     path.write_text(json.dumps(span("old", "a").to_dict())[:30])  # a crash mid-line
@@ -199,7 +199,7 @@ def test_jsonl_writes_whole_lines_and_closes_cut_ones(tmp_path):
 def test_jsonl_lines_from_many_threads_stay_whole(tmp_path):
     import threading
 
-    from jejak import JsonlExporter
+    from rb_lantern import JsonlExporter
 
     path = tmp_path / "t.jsonl"
     big = "x" * 20_000  # bigger than one write buffer

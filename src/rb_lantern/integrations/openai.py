@@ -1,7 +1,7 @@
 """Records chat completion calls made with the ``openai`` client (or any OpenAI-compatible server).
 
 from openai import OpenAI
-from jejak.integrations.openai import instrument
+from rb_lantern.integrations.openai import instrument
 
 client = instrument(OpenAI())
 """
@@ -16,7 +16,7 @@ from typing import Any
 
 from ..tracer import SpanHandle, Tracer
 
-_MARK = "__jejak_instrumented__"
+_MARK = "__lantern_instrumented__"
 _PARAMS = ("temperature", "top_p", "max_tokens", "max_completion_tokens", "seed", "tool_choice", "reasoning_effort")
 
 

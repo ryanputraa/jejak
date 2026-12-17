@@ -1,11 +1,11 @@
-"""jejak: see what your AI agent did.
+"""Lantern: see what your AI agent did.
 
-import jejak
+import rb_lantern as lantern
 
-@jejak.tool
+@lantern.tool
 def search_orders(customer: str) -> list[dict]: ...
 
-with jejak.trace("answer-question", input=question):
+with lantern.trace("answer-question", input=question):
     ...
 """
 
@@ -43,7 +43,7 @@ def configure(
     """Sets up the default tracer.
 
     Args:
-        file: JSONL file to write to (default ``$JEJAK_FILE``, or ``.jejak/traces.jsonl``).
+        file: JSONL file to write to (default ``$LANTERN_FILE``, or ``.lantern/traces.jsonl``).
         exporters: replaces the file exporter entirely.
         console: also print each finished trace as a tree to stderr.
         pricing: a :class:`Pricing` or a path to a TOML/JSON price file.
@@ -69,10 +69,10 @@ def trace(name: str, kind: str = "agent", **kwargs: Any) -> SpanHandle:
 def current() -> SpanHandle | None:
     """A handle on the innermost open span, so a decorated function can add usage, attributes or its model.
 
-    @jejak.llm
+    @lantern.llm
     def ask(prompt):
         reply = my_client.complete(prompt)
-        jejak.current().set_usage(reply.input_tokens, reply.output_tokens, model="my-model")
+        lantern.current().set_usage(reply.input_tokens, reply.output_tokens, model="my-model")
         return reply.text
 
     The handle belongs to the tracer that opened the span, so that tracer's redaction and limits apply.
@@ -83,7 +83,7 @@ def current() -> SpanHandle | None:
 def _decorator(kind: str) -> Callable[..., Any]:
     def decorator(func: Any = None, **kwargs: Any) -> Any:
         if func is not None and not callable(func):
-            raise TypeError(f"use @jejak.{kind} or @jejak.{kind}(name=...)")
+            raise TypeError(f"use @lantern.{kind} or @lantern.{kind}(name=...)")
 
         def decorate(fn: Any) -> Any:
             return wrap_function(fn, get_tracer, kind=kind, **kwargs)

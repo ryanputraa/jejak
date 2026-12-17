@@ -5,5 +5,5 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
-.jejak/
+.lantern/
 .coverage

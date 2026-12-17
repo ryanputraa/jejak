@@ -1,4 +1,4 @@
-"""Token prices, so traces can show what a run cost. jejak ships no prices: they change too often."""
+"""Token prices, so traces can show what a run cost. Lantern ships no prices: they change too often."""
 
 from __future__ import annotations
 

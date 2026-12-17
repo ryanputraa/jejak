@@ -1,6 +1,6 @@
 import pytest
 
-from jejak import MemoryExporter, Tracer
+from rb_lantern import MemoryExporter, Tracer
 
 
 class FakeClock:

@@ -7,11 +7,11 @@ import urllib.request
 
 import pytest
 
-from jejak import ConsoleExporter, Tracer
-from jejak.cli import main
-from jejak.demo import write_demo
-from jejak.server import serve
-from jejak.store import load_traces
+from rb_lantern import ConsoleExporter, Tracer
+from rb_lantern.cli import main
+from rb_lantern.demo import write_demo
+from rb_lantern.server import serve
+from rb_lantern.store import load_traces
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def test_stats_since_cuts_old_runs(demo_file, capsys):
 
 def test_friendly_errors(tmp_path, demo_file, capsys):
     assert main(["-f", str(tmp_path / "none.jsonl"), "ls"]) == 1
-    assert "try `jejak demo`" in capsys.readouterr().err
+    assert "try `lantern demo`" in capsys.readouterr().err
     assert main(["-f", str(demo_file), "show", "zzz"]) == 1
     assert "No single run" in capsys.readouterr().err
     with pytest.raises(SystemExit):
@@ -85,7 +85,7 @@ def test_server_endpoints(demo_file):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         status, ctype, body = get(base + "/")
-        assert status == 200 and ctype.startswith("text/html") and b"<title>jejak</title>" in body
+        assert status == 200 and ctype.startswith("text/html") and b"<title>Lantern</title>" in body
 
         _, ctype, body = get(base + "/api/traces")
         traces = json.loads(body)
@@ -176,7 +176,7 @@ def test_export_json_and_otel(demo_file, tmp_path, capsys):
 
 
 def test_open_serves_the_chosen_run(demo_file, monkeypatch, capsys):
-    import jejak.server
+    import rb_lantern.server
 
     started = {}
 
@@ -189,7 +189,7 @@ def test_open_serves_the_chosen_run(demo_file, monkeypatch, capsys):
         def server_close(self):
             started["closed"] = True
 
-    monkeypatch.setattr(jejak.server, "serve", lambda path, host, port: FakeServer())
+    monkeypatch.setattr(rb_lantern.server, "serve", lambda path, host, port: FakeServer())
     monkeypatch.setattr("webbrowser.open", lambda url: started.setdefault("url", url))
     assert main(["-f", str(demo_file), "open", "1"]) == 0
     assert started["url"] == f"http://127.0.0.1:4321/#{load_traces(demo_file)[0].trace_id}"
@@ -246,8 +246,8 @@ def test_server_refuses_foreign_host_headers(demo_file):
 
 
 def test_trace_cache_reads_only_what_was_appended(tmp_path):
-    from jejak import JsonlExporter
-    from jejak.server import TraceCache
+    from rb_lantern import JsonlExporter
+    from rb_lantern.server import TraceCache
 
     path = tmp_path / "t.jsonl"
     cache = TraceCache(path)

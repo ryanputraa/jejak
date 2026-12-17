@@ -4,7 +4,7 @@ import httpx
 import openai
 import pytest
 
-from jejak.integrations.openai import instrument
+from rb_lantern.integrations.openai import instrument
 
 
 def completion(content=None, tool_calls=None, model="model-x-2026", prompt=12, completion_tokens=5):
@@ -235,7 +235,7 @@ async def test_async_failure_before_any_chunk(tracer, memory):
 
 
 def test_usage_only_chunk_and_pricing(memory, clock):
-    from jejak import Pricing, Tracer
+    from rb_lantern import Pricing, Tracer
 
     tracer = Tracer([memory], clock=clock, pricing=Pricing({"model-x": (1.0, 2.0)}))
     client = instrument(make_client(lambda req: sse(STREAM)), tracer)
@@ -244,22 +244,22 @@ def test_usage_only_chunk_and_pricing(memory, clock):
 
 
 def test_instrument_uses_the_default_or_a_factory(tmp_path):
-    import jejak
-    from jejak import MemoryExporter
+    import rb_lantern as lantern
+    from rb_lantern import MemoryExporter
 
     memory = MemoryExporter()
-    jejak.configure(exporters=[memory])
+    lantern.configure(exporters=[memory])
     try:
         client = instrument(make_client(lambda req: httpx.Response(200, json=completion("hi"))))
         client.chat.completions.create(model="model-x", messages=MESSAGES)
         other = MemoryExporter()
         factory_client = instrument(
-            make_client(lambda req: httpx.Response(200, json=completion("hi"))), lambda: jejak.Tracer([other])
+            make_client(lambda req: httpx.Response(200, json=completion("hi"))), lambda: lantern.Tracer([other])
         )
         factory_client.chat.completions.create(
             model="model-x", messages=MESSAGES, tools=[{"type": "function", "function": {"name": "refund"}}], seed=1
         )
     finally:
-        jejak.configure(file=str(tmp_path / "t.jsonl"))
+        lantern.configure(file=str(tmp_path / "t.jsonl"))
     assert len(memory.spans) == 1 and len(other.spans) == 1
     assert other.spans[0].attributes == {"tools": ["refund"], "seed": 1, "finish_reason": "stop"}

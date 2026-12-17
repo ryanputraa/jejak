@@ -1,6 +1,6 @@
 import pytest
 
-from jejak import Price, Pricing
+from rb_lantern import Price, Pricing
 
 
 def test_dated_releases_find_their_model():

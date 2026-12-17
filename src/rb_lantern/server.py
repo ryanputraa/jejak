@@ -108,10 +108,10 @@ def _hostname(host_header: str) -> str:
 
 def make_handler(cache: TraceCache, allowed_hosts: frozenset[str] | None = None) -> type[BaseHTTPRequestHandler]:
     """The request handler. ``allowed_hosts`` limits the Host header, which stops DNS rebinding."""
-    page = resources.files("jejak").joinpath("static/index.html").read_bytes()
+    page = resources.files("rb_lantern").joinpath("static/index.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "jejak"
+        server_version = "Lantern"
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - signature from the base class
             pass

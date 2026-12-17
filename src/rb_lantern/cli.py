@@ -20,14 +20,14 @@ from .store import find_trace, load_traces
 
 EPILOG = """\
 examples:
-  jejak demo                 write made-up runs to try everything with
-  jejak ls --errors          recent runs that failed
-  jejak show 3 --io          run number 3 from `ls`, with inputs and outputs
-  jejak stats --since 24h    cost, tokens and latency of the last day
-  jejak open last            the newest run in the web viewer
-  jejak export last --otel   the newest run as OpenTelemetry JSON
+  lantern demo                 write made-up runs to try everything with
+  lantern ls --errors          recent runs that failed
+  lantern show 3 --io          run number 3 from `ls`, with inputs and outputs
+  lantern stats --since 24h    cost, tokens and latency of the last day
+  lantern open last            the newest run in the web viewer
+  lantern export last --otel   the newest run as OpenTelemetry JSON
 
-The trace file is $JEJAK_FILE, or .jejak/traces.jsonl when that is not set.
+The trace file is $LANTERN_FILE, or .lantern/traces.jsonl when that is not set.
 """
 
 
@@ -55,12 +55,12 @@ def _positive(text: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="jejak",
+        prog="lantern",
         description="See what your AI agent did: list, inspect and compare recorded runs.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--version", action="version", version=f"jejak {__version__}")
+    parser.add_argument("--version", action="version", version=f"lantern {__version__}")
     parser.add_argument("-f", "--file", default=default_path(), help="trace file (default: %(default)s)")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
@@ -110,15 +110,15 @@ def main(argv: list[str] | None = None) -> int:
         from .demo import write_demo
 
         count = write_demo(path, runs=args.n)
-        hint = "jejak serve" if args.file == default_path() else f"jejak -f {path} serve"
-        print(f"Wrote {args.n} demo runs ({count} spans) to {path}. Try: jejak ls, then {hint}")
+        hint = "lantern serve" if args.file == default_path() else f"lantern -f {path} serve"
+        print(f"Wrote {args.n} demo runs ({count} spans) to {path}. Try: lantern ls, then {hint}")
         return 0
 
     if args.command == "serve":
         return _serve(path, args.host, args.port, not args.no_browser)
 
     if not path.exists():
-        print(f"No trace file at {path}. Record some runs, or try `jejak demo`.", file=sys.stderr)
+        print(f"No trace file at {path}. Record some runs, or try `lantern demo`.", file=sys.stderr)
         return 1
     traces = load_traces(path)
 
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         trace = find_trace(traces, args.trace)
         if trace is None:
-            print(f"No single run matches {args.trace!r}. See `jejak ls`.", file=sys.stderr)
+            print(f"No single run matches {args.trace!r}. See `lantern ls`.", file=sys.stderr)
             return 1
         chosen = [trace]
 
@@ -185,7 +185,7 @@ def _serve(path: Path, host: str, port: int, open_browser: bool, trace_id: str |
         print(f"Can't listen on {host}:{port}: {e.strerror or e}. Try another --port, or --port 0.", file=sys.stderr)
         return 1
     url = f"http://{host}:{server.server_address[1]}/" + (f"#{trace_id}" if trace_id else "")
-    print(f"jejak viewer on {url} reading {path} (Ctrl+C to stop)")
+    print(f"Lantern viewer on {url} reading {path} (Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:

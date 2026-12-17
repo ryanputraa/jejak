@@ -1,6 +1,6 @@
-# jejak
+# Lantern
 
-[![ci](https://github.com/ryanputraa/jejak/actions/workflows/ci.yml/badge.svg)](https://github.com/ryanputraa/jejak/actions/workflows/ci.yml)
+[![ci](https://github.com/ryanputraa/rb-lantern/actions/workflows/ci.yml/badge.svg)](https://github.com/ryanputraa/rb-lantern/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -10,11 +10,12 @@ call and retrieval step of a run, nested as a tree, with inputs, outputs, errors
 writes to a file in your project and comes with a CLI and a small web viewer. Nothing leaves your
 machine.
 
-*Jejak* is Indonesian for "trail" or "footprint".
+Think of it as a lantern you hold up to a run: the path the agent took, step by step, lit up after
+the fact.
 
-![The jejak web viewer: a list of runs, a waterfall of the selected run's spans, and the failed tool call's details](docs/viewer.svg)
+![The Lantern web viewer: a list of runs, a waterfall of the selected run's spans, and the failed tool call's details](docs/viewer.svg)
 
-<sub>An illustration of the viewer, drawn from a real `jejak demo` run.</sub>
+<sub>An illustration of the viewer, drawn from a real `lantern demo` run.</sub>
 
 ## Why
 
@@ -23,7 +24,7 @@ call, with what arguments, what came back, what did the model see, and where did
 `print` statements stop helping after the second tool call, and hosted tracing platforms want an account,
 an API key and a copy of your prompts on their servers.
 
-jejak is the small, local middle ground:
+Lantern is the small, local middle ground:
 
 - **No dependencies.** The core is the Python standard library. The OpenAI integration is an optional extra.
 - **No account, no server to run.** Traces are a JSON Lines file in your project. Delete it whenever you like.
@@ -37,29 +38,30 @@ jejak is the small, local middle ground:
 ## Install
 
 ```bash
-pip install git+https://github.com/ryanputraa/jejak
+pip install rb-lantern
 # with the OpenAI-compatible client wrapper:
-pip install "jejak[openai] @ git+https://github.com/ryanputraa/jejak"
+pip install "rb-lantern[openai]"
 ```
 
-Python 3.11 or newer.
+Python 3.11 or newer. The package is `rb-lantern` on PyPI and `rb_lantern` in Python, and the command it
+installs is `lantern`. The examples below import it as `import rb_lantern as lantern`.
 
 ## Try it in 30 seconds
 
-`jejak demo` writes 20 made-up runs of a support agent, so you can try every command before wiring up
+`lantern demo` writes 20 made-up runs of a support agent, so you can try every command before wiring up
 your own code:
 
 ```console
-$ jejak demo
-Wrote 20 demo runs (100 spans) to .jejak/traces.jsonl. Try: jejak ls, then jejak serve
-$ jejak ls -n 5
+$ lantern demo
+Wrote 20 demo runs (100 spans) to .lantern/traces.jsonl. Try: lantern ls, then lantern serve
+$ lantern ls -n 5
 #  when            name           time   llm  tools  tokens  cost
 1  12-16 19:12:58  support-agent  3.87s  2    1      2,970   $0.0086
 2  12-16 19:07:44  support-agent  3.71s  2    1      2,833   $0.0067
 3  12-16 18:55:04  support-agent  3.09s  2    1      1,340   $0.0003  ✗ TimeoutError
 4  12-16 18:47:12  support-agent  2.92s  2    1      2,747   $0.0066
 5  12-16 18:45:09  support-agent  3.34s  2    1      1,990   $0.0053
-$ jejak show 3 --io
+$ lantern show 3 --io
 trace a079987df707  2026-12-16 18:55:04  3.09s  5 spans  1,340 tok  $0.0003
 ✗ support-agent  agent  3.09s  Error: tool failed: shipping_zones
 in:  {"question": "Do you ship to Bandung?"}
@@ -75,7 +77,7 @@ out: done
 └─ ✓ apologize  llm demo-small  432ms  in 675 / out 77  $0.0001
    in:  [{"role": "user", "content": "tool failed"}]
    out: Sorry, I can't reach the order system right now.
-$ jejak stats
+$ lantern stats
 20 traces, 3 with errors, $0.12 total
 run time  p50 3.71s  p95 5.77s
 
@@ -91,8 +93,8 @@ tools
   lookup_order        4  1 (25%)  690ms  2.00s
   search_docs         4        0  1.15s  2.03s
   refund              4        0  1.04s  1.68s
-$ jejak serve
-jejak viewer on http://127.0.0.1:7070/ reading .jejak/traces.jsonl (Ctrl+C to stop)
+$ lantern serve
+Lantern viewer on http://127.0.0.1:7070/ reading .lantern/traces.jsonl (Ctrl+C to stop)
 ```
 
 ## Tracing your own code
@@ -100,23 +102,23 @@ jejak viewer on http://127.0.0.1:7070/ reading .jejak/traces.jsonl (Ctrl+C to st
 Decorate the functions your agent is made of:
 
 ```python
-import jejak
+import rb_lantern as lantern
 
 
-@jejak.tool
+@lantern.tool
 def lookup_order(order_id: str) -> str:
     return {"A-1043": "shipped"}.get(order_id, "unknown")
 
 
-@jejak.llm
+@lantern.llm
 def complete(prompt: str) -> str:
     reply = f"Good news: it has {prompt.split()[-1]}"  # call your model here
     # Add what only you know: the model that answered and its token counts.
-    jejak.current().set_usage(input_tokens=42, output_tokens=9, model="my-model")
+    lantern.current().set_usage(input_tokens=42, output_tokens=9, model="my-model")
     return reply
 
 
-@jejak.agent
+@lantern.agent
 def answer(question: str) -> str:
     status = lookup_order("A-1043")
     return complete(f"{question} Status: {status}")
@@ -126,7 +128,7 @@ answer("Where is A-1043?")
 ```
 
 ```console
-$ python agent.py && jejak show --io
+$ python agent.py && lantern show --io
 trace 70ee25e725e7  2026-12-16 19:35:08  1ms  3 spans  51 tok
 ✓ answer  agent  1ms
 in:  {"question": "Where is A-1043?"}
@@ -140,41 +142,42 @@ out: Good news: it has shipped
 ```
 
 The outermost call becomes a trace (one run), and every traced call inside it nests under it. The
-decorators are `@jejak.agent`, `@jejak.llm`, `@jejak.tool`, `@jejak.retrieval` and `@jejak.step`, used bare
-or with options: `@jejak.tool(name="search", capture_input=False, capture_output=False)`. Arguments are
-recorded by name (`self` and `cls` left out) and the return value as the output.
+decorators are `@lantern.agent`, `@lantern.llm`, `@lantern.tool`, `@lantern.retrieval` and
+`@lantern.step`, used bare or with options: `@lantern.tool(name="search", capture_input=False,
+capture_output=False)`. Arguments are recorded by name (`self` and `cls` left out) and the return value
+as the output.
 
 An exception inside a span marks it failed with the error type and message, then carries on up to your
 code unchanged.
 
 ### Blocks
 
-When a decorator doesn't fit, use a `with` (or `async with`) block. `jejak.trace` always starts a new run;
-`jejak.span` nests under whatever is open:
+When a decorator doesn't fit, use a `with` (or `async with`) block. `lantern.trace` always starts a new run;
+`lantern.span` nests under whatever is open:
 
 ```python
 docs = ["refund policy", "shipping zones"]
-with jejak.trace("nightly-summary", input={"docs": len(docs)}) as run:
+with lantern.trace("nightly-summary", input={"docs": len(docs)}) as run:
     for doc in docs:
-        with jejak.span("summarize", "llm", input=doc) as s:
+        with lantern.span("summarize", "llm", input=doc) as s:
             text = doc.upper()  # your model call
             s.set_usage(120, 30, model="my-model").set_output(text)
     run.set_attribute("documents", len(docs))
 ```
 
 A handle has `set_input`, `set_output`, `set_attribute`, `set_model`, `set_usage` and `record_error`, and
-they chain. `jejak.current()` returns the handle of the innermost open span from anywhere, or `None`.
+they chain. `lantern.current()` returns the handle of the innermost open span from anywhere, or `None`.
 
 ### Async, generators and threads
 
 Spans live in `contextvars`, so they follow `asyncio` tasks on their own:
 
 ```python
-@jejak.tool
+@lantern.tool
 async def fetch(url: str) -> int: ...
 
 
-@jejak.agent
+@lantern.agent
 async def crawl(urls: list[str]) -> list[int]:
     return await asyncio.gather(*(fetch(u) for u in urls))  # both fetches nest under crawl
 ```
@@ -184,7 +187,7 @@ sees the span as current; the caller between items does not. The output is the g
 if it has one, otherwise the yielded items (the first 200), and the `yielded` attribute counts them:
 
 ```python
-@jejak.retrieval
+@lantern.retrieval
 def search(query: str):
     for page in range(3):
         yield {"query": query, "page": page}
@@ -195,7 +198,7 @@ Copy the context into each task to keep it in the run:
 
 ```python
 ids = ["A-1043", "A-0991", "A-1102"]
-with jejak.trace("batch"), ThreadPoolExecutor() as pool:
+with lantern.trace("batch"), ThreadPoolExecutor() as pool:
     futures = [pool.submit(contextvars.copy_context().run, lookup_order, i) for i in ids]
 ```
 
@@ -206,7 +209,7 @@ with jejak.trace("batch"), ThreadPoolExecutor() as pool:
 ```python
 from openai import OpenAI
 
-from jejak.integrations.openai import instrument
+from rb_lantern.integrations.openai import instrument
 
 client = instrument(OpenAI())  # or AsyncOpenAI(), or OpenAI(base_url=...) for a local server
 reply = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": "Hi"}])
@@ -240,20 +243,20 @@ for chunk in stream:
 ## Configuration
 
 ```python
-jejak.configure(
-    file="runs/traces.jsonl",  # default: $JEJAK_FILE, or .jejak/traces.jsonl
+lantern.configure(
+    file="runs/traces.jsonl",  # default: $LANTERN_FILE, or .lantern/traces.jsonl
     console=True,  # also print each finished run as a tree to stderr
     pricing="prices.toml",  # to fill in cost
 )
 ```
 
-For more control, build a `jejak.Tracer(exporters=[...], pricing=..., redact=..., redact_patterns=...,
+For more control, build a `lantern.Tracer(exporters=[...], pricing=..., redact=..., redact_patterns=...,
 max_chars=..., enabled=...)` and use `tracer.span`, `tracer.trace` and `tracer.wrap`. Any object with an
 `export(span)` method is an exporter. `enabled=False` keeps your code running and records nothing.
 
 ### Cost
 
-jejak ships no prices, because they change. Put the ones you use in a TOML (or JSON) file, in US dollars
+Lantern ships no prices, because they change. Put the ones you use in a TOML (or JSON) file, in US dollars
 per million tokens:
 
 ```toml
@@ -276,8 +279,8 @@ ignored. Spans for models with no price show no cost rather than a wrong one.
 `MemoryExporter` keeps spans in a list, so a test can assert on what an agent did:
 
 ```python
-memory = jejak.MemoryExporter()
-jejak.configure(exporters=[memory])
+memory = lantern.MemoryExporter()
+lantern.configure(exporters=[memory])
 answer("Where is A-1043?")
 assert [s.name for s in memory.spans] == ["lookup_order", "complete", "answer"]
 ```
@@ -286,8 +289,8 @@ Spans arrive as they finish, so children come before their parents.
 
 ## Privacy and redaction
 
-Everything stays on your machine: jejak makes no network calls, and the viewer listens on 127.0.0.1.
-Still, traces hold your prompts and your tools' inputs and outputs, so jejak limits what it writes:
+Everything stays on your machine: Lantern makes no network calls, and the viewer listens on 127.0.0.1.
+Still, traces hold your prompts and your tools' inputs and outputs, so Lantern limits what it writes:
 
 - **Secret keys.** A value is replaced with `[redacted]` when its key contains one of `api_key`, `apikey`,
   `authorization`, `password`, `passwd`, `secret`, `token`, `access_token`, `private_key` or `cookie` as whole
@@ -303,34 +306,34 @@ Still, traces hold your prompts and your tools' inputs and outputs, so jejak lim
 - **File permissions.** New trace files are created readable by their owner only.
 
 Redaction is a safety net, not a guarantee: a secret in free text that matches no pattern is written as
-is. Add `.jejak/` to your `.gitignore`.
+is. Add `.lantern/` to your `.gitignore`.
 
 ## The CLI
 
 | Command | What it does |
 | --- | --- |
-| `jejak ls [-n 20] [--errors] [--name TEXT] [--json]` | Recent runs, newest first, with time, calls, tokens and cost |
-| `jejak show [RUN] [--io]` | One run as a tree, with inputs and outputs if you ask |
-| `jejak stats [--since 24h]` | Totals, p50 and p95 by model and by tool, and error rates |
-| `jejak export [RUN\|all] [--otel] [-o FILE]` | Runs as JSON, or as OpenTelemetry OTLP/JSON |
-| `jejak serve [--port 7070] [--host 127.0.0.1] [--no-browser]` | The web viewer |
-| `jejak open [RUN]` | The web viewer, opened on one run |
-| `jejak demo [-n 20]` | Made-up runs to try everything with |
+| `lantern ls [-n 20] [--errors] [--name TEXT] [--json]` | Recent runs, newest first, with time, calls, tokens and cost |
+| `lantern show [RUN] [--io]` | One run as a tree, with inputs and outputs if you ask |
+| `lantern stats [--since 24h]` | Totals, p50 and p95 by model and by tool, and error rates |
+| `lantern export [RUN\|all] [--otel] [-o FILE]` | Runs as JSON, or as OpenTelemetry OTLP/JSON |
+| `lantern serve [--port 7070] [--host 127.0.0.1] [--no-browser]` | The web viewer |
+| `lantern open [RUN]` | The web viewer, opened on one run |
+| `lantern demo [-n 20]` | Made-up runs to try everything with |
 
 `RUN` is `last` (the default), the number `ls` shows, or a prefix of the trace id. Every command takes
-`-f FILE` to read another trace file; without it, jejak reads `$JEJAK_FILE` or `.jejak/traces.jsonl`.
-`jejak --help` and `jejak COMMAND --help` say more.
+`-f FILE` to read another trace file; without it, Lantern reads `$LANTERN_FILE` or `.lantern/traces.jsonl`.
+`lantern --help` and `lantern COMMAND --help` say more.
 
 ## The web viewer
 
-`jejak serve` starts the viewer and opens it in your browser. On the left is the list of runs with
+`lantern serve` starts the viewer and opens it in your browser. On the left is the list of runs with
 search and an errors-only filter. On the right is a waterfall of the selected run: one row per span,
 indented by depth, coloured by kind (agent, llm, tool, retrieval), with failed spans outlined in red.
 Click a span to see its kind, status, model, tokens, cost, error, input, output and attributes.
 
 The viewer polls the file every few seconds and reads only what was appended, so you can leave it open
 while your agent runs and watch new runs, and the run you're looking at, fill in. The address of a run is
-`http://127.0.0.1:7070/#<trace id>`, which is what `jejak open` opens.
+`http://127.0.0.1:7070/#<trace id>`, which is what `lantern open` opens.
 
 It is built from the standard library's HTTP server and one HTML page with no outside scripts. Recorded
 text is always shown as text, never as HTML. It listens on 127.0.0.1 unless you pass `--host`, and while
@@ -339,18 +342,18 @@ your traces through DNS rebinding.
 
 ## Exporting to OpenTelemetry
 
-`jejak export last --otel` writes an OTLP/JSON `ExportTraceServiceRequest`. Model and token counts use
+`lantern export last --otel` writes an OTLP/JSON `ExportTraceServiceRequest`. Model and token counts use
 the OpenTelemetry GenAI attribute names (`gen_ai.request.model`, `gen_ai.usage.input_tokens`,
 `gen_ai.usage.output_tokens`), errors become `exception` events, and inputs, outputs and cost travel as
-`jejak.*` attributes. To send runs to a collector:
+`lantern.*` attributes. To send runs to a collector:
 
 ```bash
-jejak export all --otel -o runs.json
+lantern export all --otel -o runs.json
 curl -X POST -H "Content-Type: application/json" --data @runs.json http://localhost:4318/v1/traces
 ```
 
-Without `--otel`, `export` writes jejak's own JSON: the run's totals and its spans in tree order. From
-Python, use `from jejak.export import trace_to_dict, traces_to_otlp`.
+Without `--otel`, `export` writes Lantern's own JSON: the run's totals and its spans in tree order. From
+Python, use `from rb_lantern.export import trace_to_dict, traces_to_otlp`.
 
 ## The trace file
 
@@ -362,7 +365,7 @@ groups lines by `trace_id` and links them by `parent_id`. The fields are `trace_
 
 Each line is written with a single append, so several threads or processes can share one file. A line
 cut short by a crash is skipped when reading and closed off before the next write, so a crash costs one
-span, not the file. `from jejak.store import load_traces` reads a file back into `Trace` objects.
+span, not the file. `from rb_lantern.store import load_traces` reads a file back into `Trace` objects.
 
 ## FAQ and limitations
 
@@ -370,13 +373,13 @@ span, not the file. `from jejak.store import load_traces` reads a file back into
 included, which is noise next to a model call. Very large inputs are cut to `max_chars` before they are
 written.
 
-**Does it work with LangChain, LlamaIndex or my own framework?** jejak doesn't hook into frameworks. It
+**Does it work with LangChain, LlamaIndex or my own framework?** Lantern doesn't hook into frameworks. It
 records what you decorate or wrap, and OpenAI-compatible clients through `instrument`. Decorating the
 functions that call your framework is usually enough to see what happened.
 
 **Other providers?** Anything that speaks the OpenAI chat completions API (many hosted providers and
-local servers do) works through `instrument` with a `base_url`. For other SDKs, use `@jejak.llm` and
-`jejak.current().set_usage(...)`.
+local servers do) works through `instrument` with a `base_url`. For other SDKs, use `@lantern.llm` and
+`lantern.current().set_usage(...)`.
 
 **What isn't covered yet?**
 
@@ -384,14 +387,14 @@ local servers do) works through `instrument` with a `base_url`. For other SDKs, 
   `with_raw_response` calls are not recorded. Wrap them in a span yourself for now.
 - Threads need the context copied in, as shown above.
 - The file grows until you delete or rotate it. Reading it is linear in its size (about a second for a
-  hundred thousand spans); jejak is not a database.
+  hundred thousand spans); Lantern is not a database.
 - Costs are computed from the price file when the span ends; cached or reasoning tokens aren't priced
   separately.
 
 ## How it compares
 
 Platforms such as LangSmith and Langfuse offer team dashboards, evaluations and long-term storage, as a
-hosted service or a server you run; jejak is a zero-setup local tool for seeing what a run did, and it
+hosted service or a server you run; Lantern is a zero-setup local tool for seeing what a run did, and it
 exports to OpenTelemetry when you outgrow it.
 
 ## Development

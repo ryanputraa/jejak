@@ -1,4 +1,4 @@
-"""Traces as plain dictionaries: jejak's own shape, and OpenTelemetry's OTLP/JSON."""
+"""Traces as plain dictionaries: Lantern's own shape, and OpenTelemetry's OTLP/JSON."""
 
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ def trace_to_dict(trace: Trace) -> dict[str, Any]:
     return {"summary": trace.summary(), "spans": [dict(s.to_dict(), depth=depth) for s, depth in trace.walk()]}
 
 
-def traces_to_otlp(traces: list[Trace], service_name: str = "jejak") -> dict[str, Any]:
+def traces_to_otlp(traces: list[Trace], service_name: str = "lantern") -> dict[str, Any]:
     """An OTLP/JSON ``ExportTraceServiceRequest``, ready to POST to a collector's ``/v1/traces``.
 
     Model, token and error fields use the OpenTelemetry GenAI and exception conventions; inputs,
-    outputs and cost travel as ``jejak.*`` attributes.
+    outputs and cost travel as ``lantern.*`` attributes.
     """
     return {
         "resourceSpans": [
@@ -26,7 +26,7 @@ def traces_to_otlp(traces: list[Trace], service_name: str = "jejak") -> dict[str
                 "resource": {"attributes": [_attr("service.name", service_name)]},
                 "scopeSpans": [
                     {
-                        "scope": {"name": "jejak", "version": __version__},
+                        "scope": {"name": "lantern", "version": __version__},
                         "spans": [_otlp_span(s) for trace in traces for s, _ in trace.walk()],
                     }
                 ],
@@ -36,19 +36,19 @@ def traces_to_otlp(traces: list[Trace], service_name: str = "jejak") -> dict[str
 
 
 def _otlp_span(span: Span) -> dict[str, Any]:
-    attributes = [_attr("jejak.kind", span.kind)]
+    attributes = [_attr("lantern.kind", span.kind)]
     if span.model:
         attributes.append(_attr("gen_ai.request.model", span.model))
     if span.usage:
         attributes.append(_attr("gen_ai.usage.input_tokens", span.usage.input_tokens))
         attributes.append(_attr("gen_ai.usage.output_tokens", span.usage.output_tokens))
     if span.cost is not None:
-        attributes.append(_attr("jejak.cost_usd", span.cost))
-    for key, value in (("jejak.input", span.input), ("jejak.output", span.output)):
+        attributes.append(_attr("lantern.cost_usd", span.cost))
+    for key, value in (("lantern.input", span.input), ("lantern.output", span.output)):
         if value is not None:
             attributes.append(_attr(key, value))
     for key, value in span.attributes.items():
-        attributes.append(_attr(f"jejak.attribute.{key}", value))
+        attributes.append(_attr(f"lantern.attribute.{key}", value))
 
     out: dict[str, Any] = {
         "traceId": span.trace_id,

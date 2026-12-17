@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from jejak.serialize import Redactor, to_jsonable
+from rb_lantern.serialize import Redactor, to_jsonable
 
 
 @dataclass

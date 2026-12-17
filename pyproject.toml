@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "jejak"
+name = "rb-lantern"
 version = "0.1.0"
 description = "See what your AI agent did: nested spans for LLM and tool calls, token and cost totals, and a local trace viewer. No dependencies, no account."
 readme = "README.md"
@@ -44,19 +44,19 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/ryanputraa/jejak"
-Source = "https://github.com/ryanputraa/jejak"
-Issues = "https://github.com/ryanputraa/jejak/issues"
-Changelog = "https://github.com/ryanputraa/jejak/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/ryanputraa/rb-lantern"
+Source = "https://github.com/ryanputraa/rb-lantern"
+Issues = "https://github.com/ryanputraa/rb-lantern/issues"
+Changelog = "https://github.com/ryanputraa/rb-lantern/blob/main/CHANGELOG.md"
 
 [project.scripts]
-jejak = "jejak.cli:main"
+lantern = "rb_lantern.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/jejak"]
+packages = ["src/rb_lantern"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/jejak", "tests", "examples", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
+include = ["src/rb_lantern", "tests", "examples", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -73,10 +73,10 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["src/jejak"]
+files = ["src/rb_lantern"]
 
 [tool.coverage.run]
-source = ["jejak"]
+source = ["rb_lantern"]
 branch = true
 
 [tool.coverage.report]

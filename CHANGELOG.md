@@ -1,15 +1,22 @@
 # Changelog
 
-All notable changes to jejak are listed here. Versions follow [semantic versioning](https://semver.org).
+All notable changes to Lantern are listed here. Versions follow [semantic versioning](https://semver.org).
+
+## Unreleased
+
+- Renamed the project from jejak to Lantern. The package is `rb-lantern` on PyPI and `rb_lantern` in
+  Python, the command is `lantern`, environment variables use the `LANTERN_` prefix (`LANTERN_FILE`),
+  traces go to `.lantern/traces.jsonl` by default, and exported span attributes use the `lantern.`
+  prefix. The repository is now github.com/ryanputraa/rb-lantern.
 
 ## 0.1.0 - 2026-12-16
 
 First release.
 
-- Spans for agent runs: `@jejak.agent`, `@jejak.llm`, `@jejak.tool`, `@jejak.retrieval` and `@jejak.step`
-  decorators, and `jejak.trace` / `jejak.span` blocks, for sync and async code. Generators and async
+- Spans for agent runs: `@lantern.agent`, `@lantern.llm`, `@lantern.tool`, `@lantern.retrieval` and `@lantern.step`
+  decorators, and `lantern.trace` / `lantern.span` blocks, for sync and async code. Generators and async
   generators are traced while they are iterated. Spans follow `asyncio` tasks through `contextvars`.
-- `jejak.current()` to add usage, the model or attributes from inside a traced function.
+- `lantern.current()` to add usage, the model or attributes from inside a traced function.
 - Token usage and cost per span and per run, from a TOML or JSON price file. A price covers its model and
   dated releases of it; `name*` keys match by prefix.
 - Redaction by key name (`api_key`, `authorization`, `token`, ... matched as whole words) and of
@@ -17,7 +24,7 @@ First release.
   big collections are cut.
 - JSON Lines storage, one line per span, written with single appends so threads and processes can share
   a file; files are created readable by their owner only.
-- `jejak.integrations.openai.instrument` for OpenAI-compatible clients, sync and async, including
+- `rb_lantern.integrations.openai.instrument` for OpenAI-compatible clients, sync and async, including
   streams (with `for`, `next()`, `with` and early exit) and tool calls.
 - CLI: `demo`, `ls` (with `--errors`, `--name`, `--json`), `show`, `stats --since`, `export` (JSON or
   OpenTelemetry OTLP/JSON), `serve` and `open`.

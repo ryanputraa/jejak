@@ -12,12 +12,12 @@ from typing import Protocol, TextIO
 
 from .model import Span
 
-DEFAULT_FILE = ".jejak/traces.jsonl"
+DEFAULT_FILE = ".lantern/traces.jsonl"
 
 
 def default_path() -> str:
-    """Where traces go when no file is named: ``$JEJAK_FILE``, or ``.jejak/traces.jsonl``."""
-    return os.environ.get("JEJAK_FILE") or DEFAULT_FILE
+    """Where traces go when no file is named: ``$LANTERN_FILE``, or ``.lantern/traces.jsonl``."""
+    return os.environ.get("LANTERN_FILE") or DEFAULT_FILE
 
 
 class Exporter(Protocol):

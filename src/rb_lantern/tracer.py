@@ -20,7 +20,7 @@ from .serialize import DEFAULT_REDACT, DEFAULT_SECRET_PATTERNS, REDACTED, Redact
 
 F = TypeVar("F", bound=Callable[..., Any])
 
-_current: contextvars.ContextVar[SpanHandle | None] = contextvars.ContextVar("jejak_current_span", default=None)
+_current: contextvars.ContextVar[SpanHandle | None] = contextvars.ContextVar("lantern_current_span", default=None)
 
 # Generators keep at most this many yielded items for the span's output.
 _MAX_KEPT_ITEMS = 200
@@ -139,7 +139,7 @@ class Tracer:
     """Creates spans and hands finished ones to the exporters.
 
     Args:
-        exporters: where spans go. Defaults to ``.jejak/traces.jsonl`` (or ``$JEJAK_FILE``).
+        exporters: where spans go. Defaults to ``.lantern/traces.jsonl`` (or ``$LANTERN_FILE``).
         pricing: token prices, used to fill in ``cost`` on spans that report usage.
         redact: key names whose values are replaced with ``[redacted]`` in inputs, outputs and attributes.
         redact_patterns: regular expressions for secrets inside any text, such as API keys in an error.

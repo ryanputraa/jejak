@@ -29,11 +29,11 @@ jobs:
         run: coverage run -m pytest -q && coverage report
       - name: CLI smoke test
         run: |
-          jejak -f /tmp/t.jsonl demo -n 5
-          jejak -f /tmp/t.jsonl ls
-          jejak -f /tmp/t.jsonl show --io
-          jejak -f /tmp/t.jsonl stats
-          jejak -f /tmp/t.jsonl export last --otel > /dev/null
+          lantern -f /tmp/t.jsonl demo -n 5
+          lantern -f /tmp/t.jsonl ls
+          lantern -f /tmp/t.jsonl show --io
+          lantern -f /tmp/t.jsonl stats
+          lantern -f /tmp/t.jsonl export last --otel > /dev/null
 
   build:
     runs-on: ubuntu-latest
@@ -48,7 +48,7 @@ jobs:
         run: |
           python -m venv /tmp/clean
           /tmp/clean/bin/pip install dist/*.whl
-          cd /tmp && /tmp/clean/bin/jejak -f /tmp/w.jsonl demo -n 3 && /tmp/clean/bin/jejak -f /tmp/w.jsonl ls
+          cd /tmp && /tmp/clean/bin/lantern -f /tmp/w.jsonl demo -n 3 && /tmp/clean/bin/lantern -f /tmp/w.jsonl ls
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -4,8 +4,8 @@ import threading
 
 import pytest
 
-import jejak
-from jejak import MemoryExporter, Pricing, Tracer, current_span
+import rb_lantern as lantern
+from rb_lantern import MemoryExporter, Pricing, Tracer, current_span
 
 
 def by_name(memory):
@@ -177,18 +177,18 @@ def test_disabled_tracer_runs_code_but_records_nothing(memory):
 def test_module_helpers_follow_configure(tmp_path):
     memory = MemoryExporter()
 
-    @jejak.tool
+    @lantern.tool
     def lookup(order_id: str) -> dict:
         return {"id": order_id, "status": "shipped"}
 
-    @jejak.llm(name="draft-reply")
+    @lantern.llm(name="draft-reply")
     async def draft(text: str) -> str:
         return text.upper()
 
     # configure() after decorating still applies, because the tracer is looked up per call.
-    jejak.configure(exporters=[memory])
+    lantern.configure(exporters=[memory])
     try:
-        with jejak.trace("support"):
+        with lantern.trace("support"):
             lookup("A-1")
         spans = {s.name: s for s in memory.spans}
         assert spans["test_module_helpers_follow_configure.<locals>.lookup"].kind == "tool"
@@ -197,32 +197,32 @@ def test_module_helpers_follow_configure(tmp_path):
         assert memory.spans[-1].name == "draft-reply"
         assert memory.spans[-1].kind == "llm"
     finally:
-        jejak.configure(file=str(tmp_path / "t.jsonl"))
+        lantern.configure(file=str(tmp_path / "t.jsonl"))
 
 
 def test_decorator_rejects_non_callables():
     with pytest.raises(TypeError):
-        jejak.tool("oops")
+        lantern.tool("oops")
 
 
 def test_current_handle_adds_usage_inside_decorated_function(tmp_path):
-    import jejak
-    from jejak import MemoryExporter, Pricing
+    import rb_lantern as lantern
+    from rb_lantern import MemoryExporter, Pricing
 
     memory = MemoryExporter()
-    jejak.configure(exporters=[memory], pricing=Pricing({"m": (1.0, 2.0)}))
+    lantern.configure(exporters=[memory], pricing=Pricing({"m": (1.0, 2.0)}))
     try:
-        assert jejak.current() is None
+        assert lantern.current() is None
 
-        @jejak.llm
+        @lantern.llm
         def ask(prompt: str) -> str:
-            jejak.current().set_usage(1000, 500, model="m").set_attribute("temperature", 0)
+            lantern.current().set_usage(1000, 500, model="m").set_attribute("temperature", 0)
             return "hi"
 
-        with jejak.trace("run"):
+        with lantern.trace("run"):
             ask("hello")
     finally:
-        jejak.configure(file=str(tmp_path / "t.jsonl"))
+        lantern.configure(file=str(tmp_path / "t.jsonl"))
     llm_span = next(s for s in memory.spans if s.kind == "llm")
     assert llm_span.model == "m" and llm_span.usage.input_tokens == 1000
     assert llm_span.cost == pytest.approx(0.002)
@@ -230,11 +230,11 @@ def test_current_handle_adds_usage_inside_decorated_function(tmp_path):
 
 
 def test_current_uses_the_tracer_that_opened_the_span(memory, tmp_path):
-    # Regression: jejak.current() used the default tracer, so a custom tracer's redaction was skipped.
+    # Regression: lantern.current() used the default tracer, so a custom tracer's redaction was skipped.
     custom = Tracer([memory], redact={"ssn"})
-    jejak.configure(file=str(tmp_path / "default.jsonl"))
+    lantern.configure(file=str(tmp_path / "default.jsonl"))
     with custom.span("lookup"):
-        jejak.current().set_output({"ssn": "123-45-6789"}).set_attribute("ssn", "123-45-6789")
+        lantern.current().set_output({"ssn": "123-45-6789"}).set_attribute("ssn", "123-45-6789")
     span = memory.spans[0]
     assert span.output == {"ssn": "[redacted]"}
     assert span.attributes == {"ssn": "[redacted]"}
@@ -274,7 +274,7 @@ def test_exit_in_another_context_keeps_that_contexts_span(tracer):
     with tracer.span("outer") as outer:
         contextvars.copy_context().run(inner.__enter__)
         inner.__exit__(None, None, None)
-        assert jejak.current_span() is outer.span
+        assert lantern.current_span() is outer.span
 
 
 def test_sync_generators_stay_open_while_iterated(tracer, memory, clock):
@@ -388,34 +388,36 @@ def test_thread_pools_follow_with_a_copied_context(tracer, memory):
     assert all(s.trace_id == run.trace_id for s in memory.spans)
 
 
-def test_configure_without_a_file_uses_jejak_file(tmp_path, monkeypatch):
-    # Regression: configure() ignored $JEJAK_FILE and always wrote to .jejak/traces.jsonl.
+def test_configure_without_a_file_uses_lantern_file(tmp_path, monkeypatch):
+    # Regression: configure() ignored $LANTERN_FILE and always wrote to .lantern/traces.jsonl.
     target = tmp_path / "env.jsonl"
-    monkeypatch.setenv("JEJAK_FILE", str(target))
-    tracer = jejak.configure()
+    monkeypatch.setenv("LANTERN_FILE", str(target))
+    tracer = lantern.configure()
     try:
-        with jejak.trace("run"):
+        with lantern.trace("run"):
             pass
         assert tracer.exporters[0].path == target
         assert target.exists()
     finally:
-        jejak.configure(file=str(tmp_path / "t.jsonl"))
+        lantern.configure(file=str(tmp_path / "t.jsonl"))
 
 
 def test_configure_with_console_and_a_price_file(tmp_path, capsys):
     prices = tmp_path / "prices.toml"
     prices.write_text("[models.m]\ninput = 1\noutput = 2\n")
-    tracer = jejak.configure(file=str(tmp_path / "t.jsonl"), console=True, pricing=str(prices))
-    with jejak.trace("run"), jejak.span("ask", "llm") as s:
+    tracer = lantern.configure(file=str(tmp_path / "t.jsonl"), console=True, pricing=str(prices))
+    with lantern.trace("run"), lantern.span("ask", "llm") as s:
         s.set_usage(1000, 1000, model="m")
     assert tracer.pricing.lookup("m") is not None
     assert "└─ ✓ ask  llm m" in capsys.readouterr().err
-    jejak.configure(file=str(tmp_path / "t.jsonl"))
+    lantern.configure(file=str(tmp_path / "t.jsonl"))
 
 
 def test_python_dash_m_runs_the_cli():
     import subprocess
     import sys
 
-    result = subprocess.run([sys.executable, "-m", "jejak", "--version"], capture_output=True, text=True, check=True)
-    assert result.stdout.strip() == f"jejak {jejak.__version__}"
+    result = subprocess.run(
+        [sys.executable, "-m", "rb_lantern", "--version"], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == f"lantern {lantern.__version__}"

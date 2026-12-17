@@ -1,4 +1,4 @@
-"""The data jejak records: spans, and traces built from them."""
+"""The data Lantern records: spans, and traces built from them."""
 
 from __future__ import annotations
 
