@@ -19,6 +19,8 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
   on 127.0.0.1, `localhost` and `::1`.
 - `lantern export all` writes a JSON list even when the file holds a single run; it used to write that
   run as a bare object.
+- The trace file's folder is made again if it is removed while a program runs; spans after that were
+  dropped.
 
 ## 0.1.0 - 2026-12-16
 

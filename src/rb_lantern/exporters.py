@@ -45,7 +45,12 @@ class JsonlExporter:
                 if self._ends_mid_line():
                     data = b"\n" + data
                 self._checked_tail = True
-            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            except FileNotFoundError:
+                # The folder was removed while the program ran (rm -rf .lantern); start it again.
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             try:
                 view = memoryview(data)
                 while view:

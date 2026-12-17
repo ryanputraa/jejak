@@ -196,6 +196,20 @@ def test_jsonl_writes_whole_lines_and_closes_cut_ones(tmp_path):
     assert path.read_text().endswith("}\n")
 
 
+def test_jsonl_writes_again_after_its_folder_is_removed(tmp_path):
+    # Regression: once .lantern/ was deleted, every later span was silently dropped.
+    import shutil
+
+    from rb_lantern import JsonlExporter
+
+    path = tmp_path / ".lantern" / "traces.jsonl"
+    exporter = JsonlExporter(path)
+    exporter.export(span("before", "a"))
+    shutil.rmtree(path.parent)
+    exporter.export(span("after", "b"))
+    assert [s.name for s in load_spans(path)] == ["after"]
+
+
 def test_jsonl_lines_from_many_threads_stay_whole(tmp_path):
     import threading
 
