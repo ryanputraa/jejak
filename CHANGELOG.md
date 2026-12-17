@@ -21,6 +21,8 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
   run as a bare object.
 - The trace file's folder is made again if it is removed while a program runs; spans after that were
   dropped.
+- Request parameters passed as openai's `NOT_GIVEN` or `omit` are left out of a span's attributes instead
+  of being recorded as `"NOT_GIVEN"` or an object's repr.
 
 ## 0.1.0 - 2026-12-16
 

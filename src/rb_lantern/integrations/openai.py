@@ -76,9 +76,15 @@ def _wants_raw_response(kwargs: dict[str, Any]) -> bool:
     return isinstance(headers, dict) and any(str(k).lower() == _RAW_RESPONSE_HEADER for k in headers)
 
 
+def _omitted(value: Any) -> bool:
+    """openai's ``NOT_GIVEN`` and ``omit`` stand in for a parameter that was left out."""
+    kind = type(value)
+    return kind.__name__ in ("NotGiven", "Omit") and kind.__module__.startswith("openai")
+
+
 def _open(tracer: Tracer, name: str, kwargs: dict[str, Any]) -> SpanHandle:
     # The span is not made "current": nothing runs inside an HTTP call, and a stream outlives this frame.
-    params: dict[str, Any] = {k: kwargs[k] for k in _PARAMS if k in kwargs}
+    params: dict[str, Any] = {k: kwargs[k] for k in _PARAMS if k in kwargs and not _omitted(kwargs[k])}
     tools = kwargs.get("tools")
     if tools:
         params["tools"] = [t.get("function", {}).get("name", "?") if isinstance(t, dict) else str(t) for t in tools]

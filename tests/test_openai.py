@@ -70,6 +70,15 @@ def test_records_a_completion(tracer, memory):
     assert llm.parent_id == memory.spans[1].span_id
 
 
+def test_left_out_parameters_are_not_recorded(tracer, memory):
+    # Regression: NOT_GIVEN and omit were recorded as the strings "NOT_GIVEN" and "<openai.Omit object ...>".
+    client = instrument(make_client(lambda req: httpx.Response(200, json=completion("Hello!"))), tracer)
+    client.chat.completions.create(
+        model="model-x", messages=MESSAGES, temperature=openai.NOT_GIVEN, seed=openai.omit, top_p=0.5
+    )
+    assert memory.spans[0].attributes == {"top_p": 0.5, "finish_reason": "stop"}
+
+
 def test_records_tool_calls(tracer, memory):
     calls = [{"id": "call_1", "type": "function", "function": {"name": "lookup_order", "arguments": '{"id":"A-1"}'}}]
     client = instrument(make_client(lambda req: httpx.Response(200, json=completion(tool_calls=calls))), tracer)
