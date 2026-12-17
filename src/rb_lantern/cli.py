@@ -154,19 +154,20 @@ def main(argv: list[str] | None = None) -> int:
         print(render_trace(chosen[0], show_io=args.io))
         return 0
     if args.command == "export":
-        return _export(chosen, args.otel, args.output)
+        return _export(chosen, args.otel, args.output, every=args.trace == "all")
     if args.command == "open":
         return _serve(path, args.host, args.port, not args.no_browser, chosen[0].trace_id)
     return 2
 
 
-def _export(traces: list[Trace], otel: bool, output: str | None) -> int:
+def _export(traces: list[Trace], otel: bool, output: str | None, every: bool = False) -> int:
     from .export import trace_to_dict, traces_to_otlp
 
     if otel:
         data: object = traces_to_otlp(traces)
     else:
-        data = trace_to_dict(traces[0]) if len(traces) == 1 else [trace_to_dict(t) for t in traces]
+        # 'all' is always a list, however many runs the file holds; one chosen run is an object.
+        data = [trace_to_dict(t) for t in traces] if every else trace_to_dict(traces[0])
     text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
     if output:
         Path(output).write_text(text + "\n", encoding="utf-8")

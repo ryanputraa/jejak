@@ -175,6 +175,17 @@ def test_export_json_and_otel(demo_file, tmp_path, capsys):
     assert main(["-f", str(demo_file), "export", "zzz"]) == 1
 
 
+def test_export_all_is_a_list_even_for_one_run(tmp_path, capsys):
+    # Regression: with a single run in the file, `export all` wrote an object instead of a list.
+    path = tmp_path / "one.jsonl"
+    write_demo(path, runs=1)
+    assert main(["-f", str(path), "export", "all"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert isinstance(data, list) and data[0]["summary"]["name"] == "support-agent"
+    assert main(["-f", str(path), "export", "last"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["name"] == "support-agent"
+
+
 def test_open_serves_the_chosen_run(demo_file, monkeypatch, capsys):
     import rb_lantern.server
 

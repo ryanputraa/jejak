@@ -17,6 +17,8 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
   came back wrapped in Lantern's stream type.
 - The viewer refuses foreign Host headers on every loopback address, such as `--host 127.0.1.1`, not only
   on 127.0.0.1, `localhost` and `::1`.
+- `lantern export all` writes a JSON list even when the file holds a single run; it used to write that
+  run as a bare object.
 
 ## 0.1.0 - 2026-12-16
 
