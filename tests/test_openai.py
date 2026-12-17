@@ -167,6 +167,22 @@ async def test_async_stream(tracer, memory):
     assert memory.spans[0].output == "Hello"
 
 
+def test_raw_responses_pass_through_unrecorded(tracer, memory):
+    # Regression: with_raw_response left an empty span, and a raw stream response came back wrapped.
+    client = instrument(make_client(lambda req: httpx.Response(200, json=completion("Hello!"))), tracer)
+    raw = client.chat.completions.with_raw_response.create(model="model-x", messages=MESSAGES)
+    assert isinstance(raw, openai._legacy_response.LegacyAPIResponse)
+    assert raw.parse().choices[0].message.content == "Hello!"
+
+    client = instrument(make_client(lambda req: sse(STREAM)), tracer)
+    raw = client.chat.completions.with_raw_response.create(model="model-x", messages=MESSAGES, stream=True)
+    assert isinstance(raw, openai._legacy_response.LegacyAPIResponse)
+    assert isinstance(raw.parse(), openai.Stream)
+    with client.chat.completions.with_streaming_response.create(model="model-x", messages=MESSAGES) as response:
+        assert isinstance(response, openai._response.APIResponse)
+    assert memory.spans == []
+
+
 def test_instrumenting_twice_records_once(tracer, memory):
     client = make_client(lambda req: httpx.Response(200, json=completion("x")))
     instrument(instrument(client, tracer), tracer)

@@ -17,6 +17,8 @@ from typing import Any
 from ..tracer import SpanHandle, Tracer
 
 _MARK = "__lantern_instrumented__"
+# Set by the client's with_raw_response and with_streaming_response, which return the HTTP response.
+_RAW_RESPONSE_HEADER = "x-stainless-raw-response"
 _PARAMS = ("temperature", "top_p", "max_tokens", "max_completion_tokens", "seed", "tool_choice", "reasoning_effort")
 
 
@@ -42,6 +44,9 @@ def instrument(client: Any, tracer: Tracer | Callable[[], Tracer] | None = None,
     # rather than at the function.
     @functools.wraps(original)
     def create(*args: Any, **kwargs: Any) -> Any:
+        if _wants_raw_response(kwargs):
+            # Not recorded: the caller gets an HTTP response to parse, and must get it unwrapped.
+            return original(*args, **kwargs)
         handle = _open(get(), name, kwargs)
         try:
             result = original(*args, **kwargs)
@@ -64,6 +69,11 @@ def instrument(client: Any, tracer: Tracer | Callable[[], Tracer] | None = None,
     setattr(create, _MARK, True)
     completions.create = create
     return client
+
+
+def _wants_raw_response(kwargs: dict[str, Any]) -> bool:
+    headers = kwargs.get("extra_headers")
+    return isinstance(headers, dict) and any(str(k).lower() == _RAW_RESPONSE_HEADER for k in headers)
 
 
 def _open(tracer: Tracer, name: str, kwargs: dict[str, Any]) -> SpanHandle:

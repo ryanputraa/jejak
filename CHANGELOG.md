@@ -12,6 +12,9 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
   showed the values of secret keys such as `api_key` below the cut.
 - A streamed completion with `n` > 1 records the first choice, as a call without `stream` does, instead
   of the text of all choices run together.
+- `with_raw_response` and `with_streaming_response` calls on an instrumented client pass through
+  untouched, as the README says. They used to leave an empty span, and a raw response with `stream=True`
+  came back wrapped in Lantern's stream type.
 
 ## 0.1.0 - 2026-12-16
 
