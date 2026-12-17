@@ -245,6 +245,26 @@ def test_server_refuses_foreign_host_headers(demo_file):
         server.server_close()
 
 
+def test_server_on_any_loopback_address_refuses_foreign_host_headers(demo_file):
+    # Regression: only 127.0.0.1 was protected; 127.0.0.2 or 127.0.1.1 answered any Host header.
+    try:
+        server = serve(demo_file, host="127.0.0.2", port=0)
+    except OSError:
+        pytest.skip("127.0.0.2 is not configured on this machine")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.2:{server.server_address[1]}"
+    try:
+        request = urllib.request.Request(base + "/api/traces", headers={"Host": "evil.example"})
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(request, timeout=5)
+        assert e.value.code == 403
+        with urllib.request.urlopen(base + "/api/traces", timeout=5) as r:
+            assert r.status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_trace_cache_reads_only_what_was_appended(tmp_path):
     from rb_lantern import JsonlExporter
     from rb_lantern.server import TraceCache

@@ -15,6 +15,8 @@ All notable changes to Lantern are listed here. Versions follow [semantic versio
 - `with_raw_response` and `with_streaming_response` calls on an instrumented client pass through
   untouched, as the README says. They used to leave an empty span, and a raw response with `stream=True`
   came back wrapped in Lantern's stream type.
+- The viewer refuses foreign Host headers on every loopback address, such as `--host 127.0.1.1`, not only
+  on 127.0.0.1, `localhost` and `::1`.
 
 ## 0.1.0 - 2026-12-16
 

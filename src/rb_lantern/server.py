@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import threading
@@ -100,6 +101,16 @@ def stats_json(traces: list[Trace]) -> dict[str, Any]:
     }
 
 
+def _is_loopback(host: str) -> bool:
+    """``localhost`` or any loopback address, such as 127.0.1.1, which some systems give the machine's name."""
+    if host.lower() in LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def _hostname(host_header: str) -> str:
     if host_header.startswith("["):
         return host_header[1 : host_header.find("]")].lower()
@@ -187,6 +198,6 @@ def serve(path: str | Path, host: str = "127.0.0.1", port: int = 7070) -> Thread
     On a loopback address, requests must name a loopback host, so a web page can't reach the viewer
     through DNS rebinding. Bound to any other address, the viewer answers whoever can reach it.
     """
-    allowed = LOOPBACK_NAMES | {host.lower()} if host.lower() in LOOPBACK_NAMES else None
+    allowed = LOOPBACK_NAMES | {host.lower()} if _is_loopback(host) else None
     server = ThreadingHTTPServer((host, port), make_handler(TraceCache(Path(os.fspath(path))), allowed))
     return server
